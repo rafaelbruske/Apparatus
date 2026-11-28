@@ -133,7 +133,8 @@ public sealed class CaptureOverlayWindow : Window
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.SetBorderAndTitleBar(false, false);
         presenter.IsResizable = false;
-        presenter.IsMaximizable = false;
+        // IsMaximizable stays on: without the maximize box this frameless window stutters while its content changes (pauses of
+        // about 70 ms, measured on Windows 11 build 26300 with an AMD card; see docs/CAPTURA.md).
         presenter.IsMinimizable = false;
         presenter.IsAlwaysOnTop = true;
         AppWindow.IsShownInSwitchers = false;

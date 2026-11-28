@@ -101,6 +101,10 @@ Decisões de implementação:
   em 128 e some. O tamanho é o do ponteiro escolhido no Windows (`CursorBaseSize`) vezes a escala do monitor. O WinUI só cria sozinho os
   ponteiros do sistema, então o `HCURSOR` entra por `IInputCursorStaticsInterop` (Windows App SDK); se algo falhar, fica a cruz do Windows e o
   motivo vai para o registro.
+- **A janela de captura não desativa o "maximizar"** (desde 28/11/2026): sem moldura e sem o botão de maximizar (`IsMaximizable = false`, estilo
+  `0x14080000`), a janela travava enquanto a seleção mudava, com pausas de 70 a 85 ms. Com o botão (`0x14090000`) as pausas sumiram; ele não aparece
+  na tela. **Não reativar essa linha** sem medir de novo. A causa foi isolada por medição num programa fora do Apparatus; o motivo interno do Windows,
+  do WinUI ou do driver não é conhecido, e só foi visto neste PC (Windows 11 26300, AMD RX 9070 XT, 3440×1440 a 160 Hz).
 - **Foco do mouse**: o `PointerReleased` aplica a última posição antes de encerrar, porque movimentos rápidos podem não gerar eventos intermediários.
 - Anotações são elementos XAML recortados pela seleção; desfazer remove o último.
 
@@ -138,6 +142,12 @@ Fora de propósito por ora: seleção de janela por clique no overlay (hoje só 
   recusas); ocupada por 5 s, mostrou o erro "ocupada por outro programa" no registro e a captura ficou aberta; a imagem continuou lá depois de encerrar o
   app. **Não verificado:** o texto da notificação na tela, o app instalado e as outras cinco formas de copiar (só compiladas e cobertas pelos testes de
   `ClipboardRetry`).
+- **Fluidez da seleção** (28/11/2026; build de teste com medição de quadros, perfil isolado, 1 monitor de 3440×1440 a 160 Hz, 14 capturas
+  alternando com e sem a correção do "maximizar": arrasto com o mouse e seleção crescendo sozinha). **Sem a correção:** pausas nas 7 capturas (35 a
+  41 em 3 s no arrasto; 1 a 5 crescendo sozinha). **Com ela:** nenhuma pausa longa nas 7; ao todo 7 quadros isolados, com média de 20 a 25 ms por
+  captura (o normal são 6,3 ms). A janela continua do tamanho exato da tela, também depois de mandada maximizar e restaurar por programa.
+  O dono testou com o mouse a mesma correção num build local e achou a seleção fluida.
+  **Não verificado:** o app instalado, `Win+↑` no teclado e outro monitor ou outra placa.
 - **Não verificado**: impressão, monitores com DPI diferente de 100 %, a tecla Print Screen sozinha com o Lightshot fechado (nos testes ele a
   segurava; foi usado `Ctrl+Alt+F8`), o instalador com o app instalado, uso apenas com teclado nas barras.
 

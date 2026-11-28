@@ -288,6 +288,19 @@ Pendências do módulo (atualizado em 25/11/2026):
   primeira recusa. Agora tenta por cerca de 1 s nos seis pontos que copiam; nos cinco fora da captura, uma recusa antes ficava só no registro (e o
   snippet constava como copiado), e agora avisa. Detalhes e o que foi verificado em `docs/CAPTURA.md`. **Não se sabe** qual programa ocupa a área de
   transferência neste PC.
+- **Seleção da captura travando ao crescer (28/11/2026, relatado pelo dono; corrigido):** pausas de 70 a 85 ms entre quadros enquanto a seleção
+  mudava, até 41 num arrasto de 3 s (3440×1440 a 160 Hz, escala 100 %, placa AMD, Windows 11 26300). A mesma configuração saía fluida numa captura
+  e travada na seguinte, mesmo sem mexer o mouse; a captura do Windows (`Win+Shift+S`, testada pelo dono) era fluida no mesmo PC.
+  - **Causa**, isolada num programa mínimo fora do Apparatus (WinUI 3, Windows App SDK 2.7.0), somando as diferenças da captura e depois tirando
+    uma de cada vez: janela **sem moldura** (estilos retirados) **e sem o botão de maximizar** (`IsMaximizable = false`). Com as duas coisas, pausas
+    (na rodada decisiva, 5 de 5 execuções); faltando qualquer uma, nenhuma. O motivo interno (Windows, WinUI ou driver) **não é conhecido**.
+  - **Não influenciam:** o "minimizar" desativado, a imagem lida da tela, outras janelas do processo, as peças da seleção, ocultar da troca de
+    janelas, a forma de trazer para a frente, o tamanho 1 pixel menor ou maior, janela em camadas, ficar sempre no topo, o cursor próprio e a
+    propriedade `NonRudeHWND`.
+  - **Correção:** a janela de captura deixou de desativar o maximizar (`CaptureOverlayWindow`). Trocar o desenho do escurecimento e do contorno por
+    peças simples foi tentado antes, não resolveu e **foi desfeito**. Verificação em `docs/CAPTURA.md`.
+  - **Confirmado pelo dono** (28/11/2026), com o mouse, na cópia de teste (build local, perfil isolado): a seleção ficou fluida.
+    **Falta:** o app instalado (exige instalador com versão nova).
 - Copiar de novo um item do histórico da área de transferência (`Ctrl+Enter`) troca cada quebra de linha do Windows por `\r\r\n`
   (`SnippetService.InsertPlainAsync`, caminho de só copiar). Visto na leitura do código; **não confirmado na tela** nem corrigido.
 - **Escolher o aplicativo digitando o nome (26/11/2026, pedido do dono):** o passo "Abrir aplicativo" exigia o caminho do `.exe` ou o identificador
