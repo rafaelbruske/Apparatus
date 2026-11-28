@@ -92,6 +92,10 @@ Decisões de implementação:
   monitor; começar outra seleção em outro monitor descarta a primeira.
 - **Resultado**: `RenderTargetBitmap` do palco (imagem + anotações, sem a barra e as alças) na resolução física do monitor, recortado na
   seleção. A cópia usa `DataPackage.SetBitmap`; imprimir salva um PNG temporário e usa o verbo `print` do Windows.
+- **Área de transferência ocupada** (desde 28/11/2026): só um programa por vez a abre, e históricos, gerenciadores e acesso remoto a abrem logo
+  depois de uma cópia. Se o Windows recusar a gravação (`0x800401D0`), o app tenta de novo por cerca de 1 s (`ClipboardRetry`, no Core; pausas de 20 a
+  250 ms), repetindo só o passo recusado. Se continuar ocupada, a notificação diz isso e a captura continua aberta. Toda cópia que o app faz para o
+  usuário passa por `ClipboardWriter` (captura, resultado de cálculo, resposta do assistente, extensão, snippet e histórico com `Ctrl+Enter`).
 - **Dicas próprias**: a dica padrão do XAML leva cerca de 1 s para aparecer e parecia que não existia; a barra usa uma dica própria de 250 ms.
 - **Cruz própria**: a "Seleção de precisão" padrão do Windows inverte as cores sob ela; sobre o branco escurecido pela captura (cinza 127) sai
   em 128 e some. O tamanho é o do ponteiro escolhido no Windows (`CursorBaseSize`) vezes a escala do monitor. O WinUI só cria sozinho os
@@ -127,6 +131,13 @@ Fora de propósito por ora: seleção de janela por clique no overlay (hoje só 
   (com JPEG como tipo inicial quando configurado), `Esc`, ativar/desativar com o valor do Windows em 1 (vira 0 e volta a 1), captura
   automática (monitor focado 1920×1080, todos 3840×1080, PNG e JPEG nas qualidades 90 e 30), o flash (brilho do monitor focado medido durante a
   captura, arquivo salvo sem o flash, nada com a opção desligada) e a página de configurações.
+- **Cópia com a área de transferência ocupada** (28/11/2026; builds locais, perfil isolado, 1 monitor de 3440×1440; captura iniciada pelas
+  configurações, seleção e clique em copiar com o mouse, um script ocupando a área de transferência). **Versão anterior:** ocupada antes do clique, a
+  cópia falhou no `SetContent`; com um monitor simulado que a abre assim que algo é copiado, falhou no `Flush` (o erro do uso real) e a imagem sumiu ao
+  encerrar o app. **Com a nova tentativa:** livre, copiou sem aviso; ocupada por 0,8 s ou pelo monitor simulado, copiou (o registro mostra 5 ou 6
+  recusas); ocupada por 5 s, mostrou o erro "ocupada por outro programa" no registro e a captura ficou aberta; a imagem continuou lá depois de encerrar o
+  app. **Não verificado:** o texto da notificação na tela, o app instalado e as outras cinco formas de copiar (só compiladas e cobertas pelos testes de
+  `ClipboardRetry`).
 - **Não verificado**: impressão, monitores com DPI diferente de 100 %, a tecla Print Screen sozinha com o Lightshot fechado (nos testes ele a
   segurava; foi usado `Ctrl+Alt+F8`), o instalador com o app instalado, uso apenas com teclado nas barras.
 

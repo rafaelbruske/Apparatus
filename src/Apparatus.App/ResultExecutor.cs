@@ -2,7 +2,6 @@ using Apparatus.Core;
 using Apparatus.Core.Search;
 using Apparatus.Core.Search.Providers;
 using Apparatus.Native;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Apparatus.App;
 
@@ -41,7 +40,7 @@ public sealed class ResultExecutor
                     ShellLauncher.RevealInExplorer(result.Payload);
                     break;
                 case ResultKind.Calculator:
-                    CopyToClipboard(result.Payload);
+                    _ = ClipboardWriter.CopyTextOrNotifyAsync(result.Payload, _services);
                     break;
                 case ResultKind.Snippet:
                     // Enter inserts into the app that was focused before the launcher; Ctrl+Enter only copies.
@@ -134,13 +133,5 @@ public sealed class ResultExecutor
             case InternalCommands.ManageExtensions: _openSettings("extensions"); break;
             case InternalCommands.NewAction: _openActions(true); break;
         }
-    }
-
-    private static void CopyToClipboard(string text)
-    {
-        var package = new DataPackage();
-        package.SetText(text);
-        Clipboard.SetContent(package);
-        Clipboard.Flush();
     }
 }

@@ -4,7 +4,6 @@ using Apparatus.Core.Actions;
 using Apparatus.Core.Extensions;
 using Apparatus.Native;
 using Microsoft.UI.Dispatching;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Apparatus.App;
 
@@ -69,7 +68,7 @@ public sealed class ClipboardService : IDisposable
         catch (Exception ex)
         {
             AppLog.Error("Pasting from the clipboard history failed", ex);
-            _services.Host.ShowBalloon("Não foi possível colar", ex.Message);
+            _services.Host.ShowBalloon(copyOnly ? "Não foi possível copiar" : "Não foi possível colar", ex.Message);
         }
     }
 
@@ -139,13 +138,7 @@ public sealed class ExtensionRunner
         }
     }
 
-    private void Copy(string text) => _ui.TryEnqueue(() =>
-    {
-        var package = new DataPackage();
-        package.SetText(text);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-    });
+    private void Copy(string text) => _ui.TryEnqueue(() => _ = ClipboardWriter.CopyTextOrNotifyAsync(text, _services));
 
     // -------------------------------------------------------------- samples
 

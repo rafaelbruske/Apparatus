@@ -3,7 +3,6 @@ using Apparatus.Core;
 using Apparatus.Core.Snippets;
 using Apparatus.Native;
 using Microsoft.UI.Dispatching;
-using Windows.ApplicationModel.DataTransfer;
 
 namespace Apparatus.App;
 
@@ -292,7 +291,7 @@ public sealed class SnippetService : IDisposable
         catch (Exception ex)
         {
             AppLog.Error("Inserting a snippet from the launcher failed", ex);
-            _services.Host.ShowBalloon("Não foi possível inserir o snippet", ex.Message);
+            _services.Host.ShowBalloon(copyOnly ? "Não foi possível copiar o snippet" : "Não foi possível inserir o snippet", ex.Message);
         }
     }
 
@@ -325,20 +324,12 @@ public sealed class SnippetService : IDisposable
                 var rendered = template.Render(SnippetContext.Create(template.UsesClipboard ? _injector.Clipboard.GetText() : null), values);
                 if (copyOnly)
                 {
-                    _ui.TryEnqueue(() =>
-                    {
-                        var package = new DataPackage();
-                        package.SetText(rendered.Text.Replace("\n", "\r\n"));
-                        Clipboard.SetContent(package);
-                        Clipboard.Flush();
-                    });
+                    CopyOnUiThread(rendered.Text.Replace("\n", "\r\n"), $"Copying '{title}' failed", done);
+                    return;
                 }
-                else
-                {
-                    RestoreFocus(target);
-                    TextInjector.WaitForModifiersReleased(400);
-                    Insert(rendered, mode);
-                }
+                RestoreFocus(target);
+                TextInjector.WaitForModifiersReleased(400);
+                Insert(rendered, mode);
                 done.SetResult();
             }
             catch (Exception ex)
@@ -361,20 +352,12 @@ public sealed class SnippetService : IDisposable
             {
                 if (copyOnly)
                 {
-                    _ui.TryEnqueue(() =>
-                    {
-                        var package = new DataPackage();
-                        package.SetText(text.Replace("\n", "\r\n"));
-                        Clipboard.SetContent(package);
-                        Clipboard.Flush();
-                    });
+                    CopyOnUiThread(text.Replace("\n", "\r\n"), "Copying text failed", done);
+                    return;
                 }
-                else
-                {
-                    RestoreFocus(target);
-                    TextInjector.WaitForModifiersReleased(400);
-                    Insert(new RenderedSnippet(text.Replace("\r\n", "\n"), 0), InsertMode.Auto);
-                }
+                RestoreFocus(target);
+                TextInjector.WaitForModifiersReleased(400);
+                Insert(new RenderedSnippet(text.Replace("\r\n", "\n"), 0), InsertMode.Auto);
                 done.SetResult();
             }
             catch (Exception ex)
@@ -384,6 +367,25 @@ public sealed class SnippetService : IDisposable
             }
         });
         return done.Task;
+    }
+
+    /// <summary>Copies on the UI thread and reports the outcome to <paramref name="done"/>, so a refused copy reaches the caller.</summary>
+    private void CopyOnUiThread(string text, string failure, TaskCompletionSource done)
+    {
+        bool queued = _ui.TryEnqueue(async () =>
+        {
+            try
+            {
+                await ClipboardWriter.CopyTextAsync(text);
+                done.SetResult();
+            }
+            catch (Exception ex)
+            {
+                AppLog.Error(failure, ex);
+                done.SetException(ex);
+            }
+        });
+        if (!queued) done.SetException(new InvalidOperationException("O Apparatus está sendo fechado."));
     }
 
     public void Dispose()
