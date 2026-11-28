@@ -976,8 +976,7 @@ public sealed class CaptureOverlayWindow : Window
 
         var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+        await ClipboardWriter.CopyAsync(package);
         return true;
     }
 

@@ -1,9 +1,9 @@
 using System.Collections.Specialized;
+using Apparatus.Core;
 using Apparatus.Core.Assistant;
 using Apparatus.Core.Search;
 using Apparatus.Core.Search.Providers;
 using Microsoft.UI.Xaml;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.System;
 
 namespace Apparatus.App;
@@ -213,15 +213,20 @@ public sealed partial class LauncherWindow
         UpdateAiFooter();
     }
 
-    private void CopyLastAnswer()
+    private async void CopyLastAnswer()
     {
         var last = Chat.Entries.LastOrDefault(e => e.Role == ChatEntryRole.Assistant && e.Text.Length > 0);
         if (last is null) return;
-        var package = new DataPackage();
-        package.SetText(last.Text);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
-        Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
-        StatusText.Text = "Resposta copiada";
+        try
+        {
+            await ClipboardWriter.CopyTextAsync(last.Text);
+            StatusText.Text = "Resposta copiada";
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Copying the assistant's answer failed", ex);
+            StatusText.Text = ex.Message;
+        }
     }
 
     private void OnSettingsButtonClick(object sender, RoutedEventArgs e) => OpenSettings("general");

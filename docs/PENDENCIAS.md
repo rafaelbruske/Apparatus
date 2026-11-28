@@ -283,6 +283,13 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **"Não foi possível concluir a captura" ao copiar (28/11/2026, relatado pelo dono; corrigido):** o registro do app instalado mostrou 4 falhas
+  (0.9.16, 0.9.18 e 0.9.24), todas `0x800401D0` no `Clipboard.Flush()`: outro programa estava com a área de transferência aberta, e o app desistia na
+  primeira recusa. Agora tenta por cerca de 1 s nos seis pontos que copiam; nos cinco fora da captura, uma recusa antes ficava só no registro (e o
+  snippet constava como copiado), e agora avisa. Detalhes e o que foi verificado em `docs/CAPTURA.md`. **Não se sabe** qual programa ocupa a área de
+  transferência neste PC.
+- Copiar de novo um item do histórico da área de transferência (`Ctrl+Enter`) troca cada quebra de linha do Windows por `\r\r\n`
+  (`SnippetService.InsertPlainAsync`, caminho de só copiar). Visto na leitura do código; **não confirmado na tela** nem corrigido.
 - **Escolher o aplicativo digitando o nome (26/11/2026, pedido do dono):** o passo "Abrir aplicativo" exigia o caminho do `.exe` ou o identificador
   `shell:AppsFolder`. Agora a caixa sugere os aplicativos instalados enquanto se digita (`docs/FASE3.md`). **Verificado:** testes; num perfil isolado, pela automação
   da tela: digitar "relog" ofereceu "Relógio", escolhê-lo escreveu `shell:AppsFolder\…WindowsAlarms…` e o passo passou a "Abrir Relógio", um caminho digitado ficou
@@ -334,7 +341,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (877 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (883 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
