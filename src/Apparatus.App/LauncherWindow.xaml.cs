@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Apparatus.Core;
 using Apparatus.Core.Indexing;
+using Apparatus.Core.Search;
 using Apparatus.Native;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
@@ -23,6 +24,8 @@ public sealed partial class LauncherWindow : Window
     private const double ListPaddingDip = 12;
     private const double FooterDip = 36;
     private const double TopOffsetRatio = 0.16;
+    private const double EdgeDip = 8;
+    private int _maxHeight = int.MaxValue;   // pixels, on the monitor where it was last shown
 
     private readonly AppServices _services;
     private readonly ResultExecutor _executor;
@@ -174,18 +177,23 @@ public sealed partial class LauncherWindow : Window
         int width = (int)(WidthDip * scale);
         int height = (int)(SearchRowDip * scale);
         int x = area.X + (area.Width - width) / 2;
-        int y = area.Y + (int)(area.Height * TopOffsetRatio);
-        AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+        double tallest = Math.Max(ResultsHeightDip(_services.Settings.Current.MaxResults), ChatHeightDip);
+        var place = LauncherPlacement.In(area.Y, area.Height, (int)(tallest * scale), (int)(EdgeDip * scale), TopOffsetRatio);
+        _maxHeight = place.MaxHeight;
+        AppWindow.MoveAndResize(new RectInt32(x, place.Top, width, height));
         ResizeToContent();
     }
+
+    private static double ResultsHeightDip(int rows) => SearchRowDip + 1 + rows * ResultRowDip + ListPaddingDip + FooterDip;
+
+    private static double ChatHeightDip => SearchRowDip + 1 + ChatDip + FooterDip;
 
     private void ResizeToContent()
     {
         double scale = WindowHelpers.GetScale(_hwnd);
-        double height = SearchRowDip;
-        if (_aiMode) height += 1 + ChatDip + FooterDip;
-        else if (Items.Count > 0) height += 1 + Items.Count * ResultRowDip + ListPaddingDip + FooterDip;
-        AppWindow.ResizeClient(new SizeInt32((int)(WidthDip * scale), (int)(height * scale)));
+        double height = _aiMode ? ChatHeightDip : Items.Count > 0 ? ResultsHeightDip(Items.Count) : SearchRowDip;
+        // never past the bottom of the screen: the list (or the conversation) scrolls and the footer stays in view
+        AppWindow.ResizeClient(new SizeInt32((int)(WidthDip * scale), Math.Min((int)(height * scale), _maxHeight)));
     }
 
     // -------------------------------------------------------------- search
