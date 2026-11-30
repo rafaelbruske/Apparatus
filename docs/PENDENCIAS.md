@@ -313,6 +313,15 @@ Pendências do módulo (atualizado em 25/11/2026):
   `IconCache` do launcher; sem ícone, um genérico. **Verificado** (build local e pacote 0.9.22 em cópia portátil, perfil isolado, pela automação da tela, tema
   escuro): ao digitar "a", as 8 sugestões mostraram ícone (programas, apps da Store e um atalho `.url`) e escolher uma escreveu o alvo. **Não verificado:** o
   app instalado, o tema claro, o ícone genérico na tela e escala acima de 100 %.
+- **Launcher cortado embaixo com escala alta (27/11/2026, achado pelo dono; corrigido):** num monitor 1080p a 175 % o rodapé com as dicas ficava fora da tela (no
+  de 150 % cabia): o launcher abre a 16 % da altura e, com 8 resultados, precisa de 561 unidades das 569 da área útil. Agora ele começa mais alto quando precisa e,
+  se nem a área útil inteira bastar, a lista rola e o rodapé continua à vista (`LauncherPlacement`, Core, com testes que incluem 175 %). **Verificado** (build
+  local, perfil isolado, 2 monitores a 100 %, forçando a falta de espaço com 30 resultados): antes a janela ia até 1272 numa tela de 1080 e o rodapé sumia;
+  depois, ocupa a tela e o rodapé aparece; com 8 e 12 resultados abre no mesmo lugar de antes. **Não verificado:** a 175 % de verdade, o modo da IA e o app
+  instalado. **Pela conta, não testado:** a janela de campos de um snippet usa a mesma ideia de posição fixa e, a 175 % em 1080p, passaria da tela com 4 ou mais
+  campos.
+- **Captura de tela saiu embaralhada (27/11/2026, relato do dono, não investigado):** no PC com monitores a 175 % e 150 %, uma imagem de tela saiu com cópias lado a
+  lado e linhas alternadas. Ainda não se sabe se veio da captura do Apparatus nem em que monitor; o dono vai testar de novo.
 - **Ícone do aplicativo no item do passo (27/11/2026, pedido do dono):** o passo "Abrir aplicativo" mostra o ícone do que abre, ou o desenho padrão quando não
   há (`docs/FASE3.md`). **Verificado:** testes, compilação e na tela (build local, perfil isolado, tema escuro, automação): `calc.exe`, `notepad`, um app da
   Store e o caminho de um programa mostraram o ícone; um caminho que não existe e o passo "Aguardar" ficaram com o desenho padrão. **Não verificado:** o app
@@ -354,7 +363,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (883 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (891 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
