@@ -57,6 +57,11 @@ App     SnippetService (hook + worker + UI), SnippetsWindow, SnippetFillWindow
   caracteres já digitados, insere o texto e move o cursor. Enquanto isso, o que o usuário digita é segurado e
   reenviado na ordem depois, para não embaralhar o texto. Uma trava de segurança de 2,5 s garante que o teclado
   nunca fica retido.
+- **Última tecla com acento** (desde 02/12/2026): quando o gatilho termina em letra feita com tecla morta (`^` + `E` = `Ê`,
+  `~` + `a` = `ã`), o hook **não engole** a última tecla: o programa guarda o acento até a próxima tecla, e uma letra
+  segurada deixava o acento pendente, que "comia" o primeiro Backspace da limpeza (o gatilho `vocÊ` virava `vvocê`). Deixando
+  a tecla passar, o programa completa a letra, e a worker apaga o gatilho inteiro (`TriggerBuffer.EraseCount`). Quem sabe se
+  há acento pendente é o `DeadKeyTracker` (Core); o `KeyTranslator` agora distingue tecla morta (`KeyAction.Dead`).
 - **Tradução de teclas** pelo layout ativo (`ToUnicodeEx`): ABNT2, AltGr, Caps Lock e pacotes Unicode de IME ou
   teclado virtual.
 - **O que nunca expande:** campos de senha clássicos do Windows (`ES_PASSWORD`), os processos excluídos e o próprio
@@ -80,8 +85,14 @@ enquanto o formulário é a janela em primeiro plano. Casos cobertos:
 10. backspace corrige um erro antes de o gatilho completar
 11. snippet com expansão automática desligada fica como digitado
 12. diálogo de campos: digitar o valor e `Enter`
+13. gatilho terminando em letra maiúscula com acento (`^` e `Shift+E`; layout ABNT2)
+14. o mesmo, seguido de mais digitação
+15. o mesmo, depois de outro texto
+16. gatilho terminando em letra com til (`~` e `a`)
 
 Resultado: **12 de 12**. Uma expansão leva de 8 a 46 ms (inclui a colagem). Rodar: ver o cabeçalho de `Program.cs`.
+Os casos 13 a 16 (02/12/2026) falhavam sem a correção (`ttocê`, `iIRMÃ`) e passam com ela; ao rodar só esses
+(`E2E_SKIP=11`) a área de transferência não é tocada. **Não rodei de novo os casos 1 a 12 depois dessa mudança.**
 
 ### Bugs que o teste pegou
 
@@ -104,8 +115,10 @@ Resultado: **12 de 12**. Uma expansão leva de 8 a 46 ms (inclui a colagem). Rod
   Fase 3.
 - **Campos de senha de navegadores** não são detectáveis por esta técnica. Use a lista de aplicativos excluídos
   ou mantenha senhas fora dos snippets com gatilho.
-- **Teclas mortas** (acentos compostos, como `´` + `a`) não entram no buffer de digitação; gatilhos devem usar
-  caracteres ASCII.
+- **Teclas mortas** (acentos compostos, como `´` + `a`): o buffer de digitação recebe a letra já composta, lida pelo
+  layout ativo, e gatilhos com acento funcionam (testado só no ABNT2 e numa caixa de texto WinForms). Se a tecla seguinte
+  for digitada antes de o programa processar a tecla morta (digitação extremamente rápida), a letra pode chegar sem o
+  acento e o gatilho não bate; não foi observado nos testes.
 - A expansão depende de o aplicativo aceitar entrada sintética (`SendInput`). Jogos em tela cheia e áreas de
   trabalho remotas podem ignorá-la.
 - **Não verificado:** os botões Importar/Exportar da janela (só a lógica, por testes), o menu da bandeja e o

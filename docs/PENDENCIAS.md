@@ -300,7 +300,17 @@ Pendências do módulo (atualizado em 25/11/2026):
   - **Correção:** a janela de captura deixou de desativar o maximizar (`CaptureOverlayWindow`). Trocar o desenho do escurecimento e do contorno por
     peças simples foi tentado antes, não resolveu e **foi desfeito**. Verificação em `docs/CAPTURA.md`.
   - **Confirmado pelo dono** (28/11/2026), com o mouse, na cópia de teste (build local, perfil isolado): a seleção ficou fluida.
-    **Falta:** o app instalado (exige instalador com versão nova).
+    **Instalador 0.9.25** gerado com esta correção e a da cópia: `verify-release.ps1` passou e a cópia portátil iniciou em segundo plano, num perfil
+    isolado, sem erros no registro (a captura não foi aberta nesse pacote). **Falta:** o dono instalar e conferir no app instalado.
+- **Snippet com acento na última tecla virava "vvocê" (02/12/2026, relatado pelo dono; corrigido na versão 0.9.26):** o gatilho `vocÊ` (digitado com
+  `^` + `Shift+E`) expandia para `vvocê`. Causa: o hook engole a última tecla do gatilho, o acento ficava pendente no programa e o primeiro Backspace
+  da limpeza só o cancelava, sobrando a primeira letra. **Reproduzido** com teclas reais (`E2E.Snippets`, novos casos 13 a 16: saíam `ttocê` e
+  `iIRMÃ`) e **corrigido** deixando passar a última tecla quando ela completa um acento e apagando o gatilho inteiro. **Verificado:** os 4 casos
+  passam, 893 testes. **Não verificado:** os casos 1 a 12 depois da mudança, outros programas além da caixa de texto do teste, outros layouts, o app
+  instalado (a correção entra numa versão nova).
+  - **Visto de passagem, não alterado:** quando a última tecla do gatilho usa `Shift` (como o `Ê`), a expansão espera cerca de 0,4 s. O hook segura
+    o soltar do `Shift` enquanto expande e a espera por "modificadores soltos" só termina no limite de 400 ms; vale para qualquer gatilho assim, e
+    antes da correção era igual (403 ms nos registros). Dá para melhorar sem risco de deixar o `Shift` preso? Não investigado.
 - Copiar de novo um item do histórico da área de transferência (`Ctrl+Enter`) troca cada quebra de linha do Windows por `\r\r\n`
   (`SnippetService.InsertPlainAsync`, caminho de só copiar). Visto na leitura do código; **não confirmado na tela** nem corrigido.
 - **Escolher o aplicativo digitando o nome (26/11/2026, pedido do dono):** o passo "Abrir aplicativo" exigia o caminho do `.exe` ou o identificador
@@ -363,7 +373,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (891 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (901 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

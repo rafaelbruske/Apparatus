@@ -7,8 +7,10 @@ namespace Apparatus.Native;
 
 public enum KeyAction
 {
-    /// <summary>Not typing (modifier alone, dead key, media key...): leave the typed-text buffer alone.</summary>
+    /// <summary>Not typing (modifier alone, media key...): leave the typed-text buffer alone.</summary>
     Ignore,
+    /// <summary>A dead key (^ ~ ´ ` ¨): types nothing yet, the next key completes the accent.</summary>
+    Dead,
     /// <summary>Produced text; see the out parameter.</summary>
     Text,
     Backspace,
@@ -68,7 +70,7 @@ public static unsafe class KeyTranslator
             text = new string(buffer[..n]);
             return text.Any(char.IsControl) ? KeyAction.Reset : KeyAction.Text;
         }
-        return KeyAction.Ignore;   // dead key (n < 0) or no character
+        return n < 0 ? KeyAction.Dead : KeyAction.Ignore;   // a dead key, or a key with no character
     }
 
     public static bool IsModifierOrLock(uint vk) =>
