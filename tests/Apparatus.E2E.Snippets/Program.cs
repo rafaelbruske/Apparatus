@@ -5,7 +5,8 @@
 //   dotnet build src/Apparatus.App -c Debug
 //   dotnet build tests/Apparatus.E2E.Snippets
 //   tests\Apparatus.E2E.Snippets\bin\Debug\net10.0-windows\SnippetE2eTarget.exe <path to Apparatus.exe> <empty temp folder>
-// Environment: E2E_ONLY=n runs only the first n cases; APPARATUS_DEBUG_KEYS=1 makes Apparatus log every key it holds.
+// Environment: E2E_ONLY=n runs only the first n cases; E2E_SKIP=n leaves out the first n (and does not touch the clipboard);
+// E2E_ALLOW_RUNNING=1 starts even when another Apparatus runs; APPARATUS_DEBUG_KEYS=1 makes Apparatus log every key it holds.
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Apparatus.Core.Settings;
@@ -36,12 +37,16 @@ internal sealed class Harness
     private readonly TextBox _box = new() { Multiline = true, Dock = DockStyle.Fill, Font = new Font("Consolas", 12) };
     private int _passed, _failed, _ran;
     private readonly int _limit = int.TryParse(Environment.GetEnvironmentVariable("E2E_ONLY"), out var n) ? n : int.MaxValue;
+    private readonly int _skip = int.TryParse(Environment.GetEnvironmentVariable("E2E_SKIP"), out var s) ? s : 0;
     private readonly List<string> _report = new();
 
     public int Run(string exe, string profile)
     {
         PrepareProfile(profile);
-        if (Process.GetProcessesByName("Apparatus").Length > 0) { Console.WriteLine("ABORT: an Apparatus instance is already running."); return 2; }
+        // Two copies would both expand the same triggers. E2E_ALLOW_RUNNING=1 accepts a copy that has none of the triggers used here
+        // (the owner's installed app keeps running); the isolated copy started below uses its own mutex and profile.
+        if (Process.GetProcessesByName("Apparatus").Length > 0 && Environment.GetEnvironmentVariable("E2E_ALLOW_RUNNING") != "1")
+        { Console.WriteLine("ABORT: an Apparatus instance is already running."); return 2; }
 
         var psi = new ProcessStartInfo(exe, "--background") { UseShellExecute = false };
         psi.Environment["APPARATUS_PROFILE_DIR"] = profile;
@@ -86,6 +91,9 @@ internal sealed class Harness
         store.Save(new Snippet { Name = "t5", Trigger = ";t5", Content = "{clipboard}!" });
         store.Save(new Snippet { Name = "t6", Trigger = "btw", Content = "by the way" });
         store.Save(new Snippet { Name = "t9", Trigger = ";t9", Content = "NOPE", AutoExpand = false });
+        // Triggers whose last character is made with a dead key (ABNT2: Shift+~ then a letter gives ê or Ê; ~ then a letter gives ã).
+        store.Save(new Snippet { Name = "t7", Trigger = "tocÊ", Content = "tocê" });
+        store.Save(new Snippet { Name = "t8", Trigger = "irmã", Content = "IRMÃ" });
     }
 
     // ------------------------------------------------------------ tests
@@ -112,12 +120,20 @@ internal sealed class Harness
         Case("snippet with AutoExpand off stays as typed", () => Type(";t9", 30), ";t9");
         Case("fields dialog: type the value, press Enter", () => FieldsDialog(), "Oi Maria!");
 
+        // The last key of these triggers completes an accent that is still pending in the target when the hook holds that key back.
+        // Needs a layout with dead keys (pt-BR ABNT2); the accent is typed as the key that makes it, then the letter.
+        Case("trigger ending in a dead-key capital (^ then Shift+E)", () => Type("toc^E", 35), "tocê");
+        Case("same, followed by more typing", () => { Type("toc^E", 35); Thread.Sleep(400); Type(" ok", 35); }, "tocê ok");
+        Case("same, after other text", () => Type("oi toc^E", 35), "oi tocê");
+        Case("trigger ending in a tilde letter (~ then a)", () => Type("irm~a", 35), "IRMÃ");
+
         Finish(null);
     }
 
     private void Case(string name, Action act, string expected)
     {
-        if (_ran++ >= _limit) return;
+        int index = _ran++;
+        if (index >= _limit || index < _skip) return;
         Key(0x1B);                       // Esc: forgets any half-typed trigger
         Thread.Sleep(100);
         _form.Invoke(() => { _box.Clear(); _box.Focus(); });
@@ -144,12 +160,16 @@ internal sealed class Harness
 
     private void CheckClipboard(string name, string expected)
     {
+        if (_skip > 0) return;
         string? actual = null;
         _form.Invoke(() => actual = Clipboard.ContainsText() ? Clipboard.GetText() : null);
         Record(name, actual == expected, $"expected {Show(expected)}  got {Show(actual ?? "(none)")}");
     }
 
-    private void SetClipboard(string text) => _form.Invoke(() => Clipboard.SetText(text));
+    private void SetClipboard(string text)
+    {
+        if (_skip == 0) _form.Invoke(() => Clipboard.SetText(text));   // the owner's clipboard stays alone when only later cases run
+    }
 
     private void Record(string name, bool ok, string detail)
     {

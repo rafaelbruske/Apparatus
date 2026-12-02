@@ -28,6 +28,9 @@ public sealed class SnippetService : IDisposable
     // Hook-thread state.
     private nint _lastWindow;
     private uint _swallowVk;
+    private uint _passVk;          // the key that finished an accent: let through, so only its repeats are held back
+    private long _passUntil;
+    private readonly DeadKeyTracker _dead = new();
     private volatile HashSet<string> _excluded = new(StringComparer.OrdinalIgnoreCase);
     private volatile bool _expansionEnabled;
 
@@ -97,6 +100,17 @@ public sealed class SnippetService : IDisposable
             return true;
         }
 
+        // A key that finished an accent reached the program on purpose (see RunAutoExpansion): its key-up goes on too, its repeats do not.
+        if (_passVk != 0 && e.VirtualKey == _passVk)
+        {
+            if (Environment.TickCount64 >= _passUntil) _passVk = 0;   // the key-up got lost: never hold this key longer than a busy period
+            else
+            {
+                if (!e.IsDown) _passVk = 0;
+                return e.IsDown;
+            }
+        }
+
         lock (_gate)
         {
             if (_busy && !_dialogOpen && Environment.TickCount64 < _busyUntil)
@@ -114,17 +128,24 @@ public sealed class SnippetService : IDisposable
         {
             _lastWindow = window;
             _buffer.Reset();
+            _dead.Clear();
         }
 
         switch (KeyTranslator.Classify(e, out string text))
         {
             case KeyAction.Reset:
                 _buffer.Reset();
+                _dead.Clear();
                 return false;
             case KeyAction.Backspace:
                 _buffer.Backspace();
+                _dead.Clear();
+                return false;
+            case KeyAction.Dead:
+                _dead.DeadKeyPressed();   // the accent key itself always goes on to the program
                 return false;
             case KeyAction.Text:
+                bool finishedAccent = _dead.TextTyped();
                 var hit = _buffer.Append(text);
                 if (hit is null || !MayExpandHere()) return false;
 
@@ -133,9 +154,17 @@ public sealed class SnippetService : IDisposable
                     _busy = true;
                     _busyUntil = Environment.TickCount64 + MaxBusyMs;
                 }
-                _swallowVk = e.VirtualKey;
-                _jobs.Add(() => RunAutoExpansion(hit, text, window));
-                return true;   // the last character of the trigger never reaches the app
+                // Normally the last character of the trigger never reaches the app. When it finishes an accent (ê, Ã...) it must:
+                // the program holds the accent until the next key arrives, and a held-back letter would leave it pending, so that the
+                // first Backspace of the erasing only cancelled the accent and one character of the trigger stayed ("vvocê").
+                if (finishedAccent)
+                {
+                    _passVk = e.VirtualKey;
+                    _passUntil = Environment.TickCount64 + MaxBusyMs;
+                }
+                else _swallowVk = e.VirtualKey;
+                _jobs.Add(() => RunAutoExpansion(hit, text, window, lastKeyReachedProgram: finishedAccent));
+                return !finishedAccent;
             default:
                 return false;
         }
@@ -158,7 +187,7 @@ public sealed class SnippetService : IDisposable
         }
     }
 
-    private void RunAutoExpansion(Snippet snippet, string lastTyped, nint target)
+    private void RunAutoExpansion(Snippet snippet, string lastTyped, nint target, bool lastKeyReachedProgram)
     {
         bool completed = false;
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -176,7 +205,7 @@ public sealed class SnippetService : IDisposable
                 _dialogOpen = false;
                 if (values is null)
                 {
-                    _injector.Type(lastTyped);   // cancelled: hand back the character that completed the trigger
+                    if (!lastKeyReachedProgram) _injector.Type(lastTyped);   // cancelled: hand back the character that completed the trigger
                     completed = true;
                     return;
                 }
@@ -184,7 +213,7 @@ public sealed class SnippetService : IDisposable
             }
 
             var rendered = template.Render(SnippetContext.Create(template.UsesClipboard ? _injector.Clipboard.GetText() : null), values);
-            int erase = snippet.Trigger.Length - lastTyped.Length;
+            int erase = TriggerBuffer.EraseCount(snippet.Trigger.Length, lastTyped.Length, lastKeyReachedProgram);
             _injector.Backspaces(erase);
             AppLog.Info($"[expand {snippet.Trigger}] erased {erase} after {clock.ElapsedMilliseconds} ms");
             Insert(rendered, snippet.Mode);
@@ -199,7 +228,7 @@ public sealed class SnippetService : IDisposable
         finally
         {
             _dialogOpen = false;
-            if (!completed)
+            if (!completed && !lastKeyReachedProgram)
             {
                 try { _injector.Type(lastTyped); } catch { /* best effort */ }
             }

@@ -35,6 +35,14 @@ public sealed class TriggerBuffer
 
     public string Current => _typed.ToString();
 
+    /// <summary>
+    /// How many characters the expansion must erase from the program that has the focus. The key that completes a trigger is normally
+    /// held back, so the program never saw its character (<paramref name="lastKeyReachedProgram"/> false); a key that finishes an accent
+    /// is let through, so the whole trigger is on screen.
+    /// </summary>
+    public static int EraseCount(int triggerLength, int lastTypedLength, bool lastKeyReachedProgram) =>
+        Math.Max(0, triggerLength - (lastKeyReachedProgram ? 0 : lastTypedLength));
+
     /// <summary>Forget what was typed (focus change, cursor movement, shortcuts, Enter/Tab...).</summary>
     public void Reset() => _typed.Clear();
 
