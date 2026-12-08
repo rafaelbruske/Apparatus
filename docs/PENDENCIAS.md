@@ -150,6 +150,15 @@ ajuste do Print Screen do Windows com desfazer exato. Verificada à mão em 2 mo
   Windows mostra a cruz nova sem seleção, fora dela e desenhando com o lápis; mover e redimensionar seguem com os ponteiros do Windows. **Não
   verificado:** o app instalado, escala acima de 100 %, ponteiro ampliado nas opções de acessibilidade e o outro PC do dono.
 
+- **Redimensionar atrapalhava o desenho junto à borda (08/12/2026, pedido do dono; corrigido):** a faixa de 7 unidades em torno da borda redimensionava
+  mesmo com uma ferramenta escolhida. Agora só redimensiona sem ferramenta (`SelectionGeometry.HitTest(..., canResize)`, com testes) e os quadradinhos
+  somem enquanto há ferramenta. O dono testou o 0.9.27 e pediu que um clique fora da área, com ferramenta, também não fizesse nada (antes começava uma
+  área nova): desde o 0.9.28 ele é ignorado, no mesmo monitor e no outro, e o teclado volta para a janela da área. Com isso saiu a folga do 0.9.27, em que
+  um clique poucos pixels além da borda ainda desenhava. **Verificado** (build local, perfil isolado, mouse automatizado, 2 monitores a 100 %): com o
+  retângulo, cliques longe, a 4 px da borda, acima dela e no outro monitor não mudaram a área nem desenharam, e o foco voltou ao primeiro monitor; com
+  texto, clique fora não abre caixa e grava a que estava aberta; sem ferramenta, arrastar fora continua criando uma área nova. **Não verificado:**
+  `Ctrl+Z` e `Ctrl+C` de verdade depois do clique no outro monitor, escala acima de 100 % e o app instalado.
+
 Pendências do módulo (atualizado em 25/11/2026):
 
 *Assistente de IA*
@@ -373,7 +382,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (901 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (915 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

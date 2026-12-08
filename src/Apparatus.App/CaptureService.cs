@@ -332,6 +332,9 @@ public sealed class CaptureSession
         foreach (var w in _windows.Where(w => !ReferenceEquals(w, owner))) w.ClearSelection();
     }
 
+    /// <summary>The window being drawn on, or null when no annotation tool is in use.</summary>
+    public CaptureOverlayWindow? AnnotatingWindow => _windows.FirstOrDefault(w => w.IsAnnotating);
+
     public void RememberColor(string hex) => Services.ApplySettings(s => s.CaptureColor = hex);
 
     public void Close()

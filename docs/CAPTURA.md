@@ -7,7 +7,10 @@ planejado (veja o fim deste arquivo).
 ## Como funciona para o usuário
 
 1. O atalho (padrão **Print Screen**) congela cada monitor e escurece a imagem.
-2. Arrastar escolhe a área. Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. Para escolher e para desenhar, o ponteiro é uma
+2. Arrastar escolhe a área. Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. **Com uma ferramenta de anotação escolhida, a área
+   fica fixa:** os quadradinhos somem, dá para desenhar rente à borda e um clique fora da área, neste monitor ou no outro, não faz nada (se um texto
+   estava sendo digitado, ele é gravado). Desmarcar a ferramenta (ou "Voltar", no modo de texto) devolve o redimensionamento e a escolha de uma área
+   nova. Para escolher e para desenhar, o ponteiro é uma
    **cruz própria**, branca com contorno preto, que se destaca em qualquer fundo; mover, redimensionar e digitar usam os ponteiros do Windows.
 3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, marca-texto, texto, cor | imprimir, copiar, salvar,
    desfazer, fechar. Cada botão tem uma dica com o nome e o atalho (aparece 250 ms depois de o mouse parar sobre ele).

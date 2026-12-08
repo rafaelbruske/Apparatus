@@ -38,6 +38,38 @@ public class CaptureTests
         Assert.Equal(expected, SelectionGeometry.HitTest(sel, x, y, grab: 6));
     }
 
+    [Theory]
+    [InlineData(100, 100)]   // the corners and the middle of each side
+    [InlineData(300, 200)]
+    [InlineData(200, 100)]
+    [InlineData(100, 150)]
+    [InlineData(300, 150)]
+    [InlineData(103, 150)]   // just inside the border
+    [InlineData(200, 150)]
+    public void With_a_tool_the_border_belongs_to_the_drawing_not_to_resizing(double x, double y) =>
+        Assert.Equal(SelectionHandle.Inside, SelectionGeometry.HitTest(new RectD(100, 100, 200, 100), x, y, grab: 6, canResize: false));
+
+    [Theory]
+    [InlineData(96, 150)]    // a few pixels beyond a side or a corner
+    [InlineData(304, 150)]
+    [InlineData(200, 96)]
+    [InlineData(303, 203)]
+    [InlineData(500, 500)]   // and far away
+    public void With_a_tool_everything_beyond_the_border_is_outside(double x, double y) =>
+        Assert.Equal(SelectionHandle.None, SelectionGeometry.HitTest(new RectD(100, 100, 200, 100), x, y, grab: 6, canResize: false));
+
+    [Fact]
+    public void With_a_tool_and_no_selection_there_is_nothing_to_hit() =>
+        Assert.Equal(SelectionHandle.None, SelectionGeometry.HitTest(default, 0, 0, grab: 6, canResize: false));
+
+    [Fact]
+    public void Without_a_tool_the_border_resizes_as_before()
+    {
+        var sel = new RectD(100, 100, 200, 100);
+        Assert.Equal(SelectionHandle.Left, SelectionGeometry.HitTest(sel, 103, 150, grab: 6, canResize: true));
+        Assert.Equal(SelectionHandle.TopLeft, SelectionGeometry.HitTest(sel, 100, 100, grab: 6, canResize: true));
+    }
+
     [Fact]
     public void Dragging_inside_moves_but_never_leaves_the_screen()
     {
