@@ -234,24 +234,17 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Para atualizações é preciso **hospedar** a pasta de release (uma pasta de rede/nuvem sincronizada ou um endereço web); o app só
   consulta a fonte escolhida em Configurações → Atualizações.
 - **Versão em um só lugar (26/11/2026):** `<Version>` do `Directory.Build.props` (começou em 0.9.16). O `release.ps1` e o `verify-release.ps1` a usam quando não
-  recebem `-Version` (`build\get-version.ps1`), o workflow de release recusa uma tag com outro número e o teste `AppVersionTests` reprova um `.csproj` com
-  versão própria. **Verificado:** nesta máquina (testes, instalador 0.9.16 gerado e conferido). **Não verificado:** a conferência da tag no GitHub, que só
-  roda na primeira tag, e o instalador instalado.
-- **Release automática no GitHub (25/11/2026):** `.github/workflows/release.yml` roda num Windows do GitHub quando uma tag `vX.Y.Z` é enviada: confere a tag
-  (formato e presença na `master`), roda os testes, gera o instalador com o `release.ps1` (que **falha se faltar licença**), confere o resultado com o
-  `build/verify-release.ps1` e só então **publica** a release (sem rascunho), com notas dos pull requests e todos os arquivos de `artifacts\releases`.
-  Guia, ordem dos passos e o que fazer quando falha em `docs/LANCAMENTO.md`.
-  **Verificado nesta máquina:** os testes com o mesmo comando, o `release.ps1` numa pasta de teste, a conferência (OK, e falhando para versão errada e para
-  licença faltando), o aborto do script quando falta licença, o YAML, a sintaxe PowerShell de cada passo e a regra do nome da tag.
-  **Já visto no GitHub** (pela verificação dos pull requests, abaixo, que repete os mesmos passos com uma versão descartável): restore e build no runner, o
-  SDK do `global.json`, o `vpk` no `PATH`, o `release.ps1` e a conferência. **Não verificado:** o workflow de release em si nunca rodou (nenhuma tag foi
-  enviada): a conferência da tag, a permissão do `GITHUB_TOKEN`, a criação da release, os anexos, as notas e se o instalador gerado lá instala e abre.
-  Confira na primeira tag. Com publicação direta, uma falha no último passo deixa uma release pela metade: apague a release e a tag e refaça.
+  recebem `-Version` (`build\get-version.ps1`), o workflow de release recusa outro número e o teste `AppVersionTests` reprova um `.csproj` com
+  versão própria. **Verificado:** nesta máquina (testes, instalador 0.9.16 gerado e conferido). No GitHub, a primeira release (`v0.9.29`, 08/12/2026) saiu com esse número.
+- **Release no GitHub (25/11/2026; pelo botão desde 08/12/2026):** `.github/workflows/release.yml` roda num Windows do GitHub quando o dono clica em **Run
+  workflow**, na aba Actions, na `master`, e digita a versão do código. Ele recusa versão que já tem tag, roda os testes, gera o instalador com o
+  `release.ps1` (que **falha se faltar licença**), confere o resultado com o `build/verify-release.ps1` e só então **publica** a release (sem rascunho),
+  criando a tag, com notas dos pull requests e todos os arquivos de `artifacts\releases`. O envio de tag, que era o jeito original, saiu (decisão do dono):
+  publicava sem confirmação e nunca tinha rodado. Guia, ordem dos passos e o que fazer quando falha em `docs/LANCAMENTO.md`.
+  **Verificado no GitHub:** a primeira release, `v0.9.29`, saiu completa pelo botão (tag, seis arquivos, notas por rótulo), e o dono atualizou o app da
+  0.9.28 para ela. **Não verificado:** instalar pelo `Setup.exe` de lá, o botão recusando uma execução no GitHub e o workflow já sem o gatilho de tag (só
+  na próxima release). Com publicação direta, uma falha no último passo deixa uma release pela metade: apague a release e a tag e refaça.
   **Ideia (sem decisão):** pacote delta com `vpk download github`.
-- **Botão de release (08/12/2026, pedido do dono):** o mesmo workflow também pode ser disparado por **Run workflow**, na aba Actions, na `master`, digitando
-  a versão do código como confirmação; recusa versão que já tem tag e cria a tag só ao publicar. O envio de tag segue como reserva. **Verificado:** o YAML e
-  as verificações de versão e de `master`, no Windows PowerShell, contra um repositório descartável. **Não verificado:** nada no GitHub (o botão só aparece
-  depois do merge, e o primeiro uso já publica). Depois da primeira release pelo botão, decidir se o envio de tag continua.
 - **Verificação dos pull requests (25/11/2026):** `.github/workflows/ci.yml` ("Verificar" / trabalho "Compilar e testar") compila o app e os projetos E2E, roda os
   testes unitários, confere a sintaxe dos scripts de `build\` e ensaia o instalador (`release.ps1` + `verify-release.ps1` com versão descartável) em cada pull
   request para a `master`. Guia em `docs/VERIFICACAO-PR.md`. **Verificado:** os passos do arquivo, extraídos e executados aqui na ordem, passam; o passo de

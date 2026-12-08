@@ -13,7 +13,7 @@ estiver rodando para a versão anterior é cancelado) e de novo na `master` depo
 2. **Roda os testes unitários** (`tests/Apparatus.Core.Tests`).
 3. **Confere a sintaxe dos scripts de `build\`** (`release.ps1` e `verify-release.ps1`). Um erro de digitação ali só apareceria no dia da release.
 4. **Ensaia o instalador:** instala o `vpk`, roda o `release.ps1` com uma versão descartável (`0.0.1`, numa pasta `artifacts\ensaio`) e o
-   `verify-release.ps1`. Nada é publicado. Pega, antes de uma tag, licença faltando, publicação quebrada ou pacote que não bate com o feed.
+   `verify-release.ps1`. Nada é publicado. Pega, antes de um lançamento, licença faltando, publicação quebrada ou pacote que não bate com o feed.
 
 Qualquer passo que falhe deixa o pull request vermelho, com a mensagem do passo (erros de sintaxe aparecem como anotação no arquivo e na linha).
 
@@ -32,7 +32,7 @@ Se alguém renomear o trabalho no `ci.yml`, a regra deixa de achar a verificaç�
 ## Por que é assim
 
 - **Um trabalho só, e o ensaio do instalador sempre.** O custo é de alguns minutos num repositório público (gratuito), e o ensaio é o que mais protege: o
-  `release.ps1` é a parte mais frágil do processo e só era exercitado no dia de lançar. Com ele em todo pull request, a primeira tag deixa de ser a primeira vez
+  `release.ps1` é a parte mais frágil do processo e só era exercitado no dia de lançar. Com ele em todo pull request, o dia do lançamento deixa de ser a primeira vez
   que o runner do GitHub compila o app. Se ficar lento ou instável, o passo 4 pode virar um trabalho separado que só roda quando mudam `build\`, os `.csproj`,
   o `global.json` ou os workflows.
 - **Os testes de tela não rodam aqui.** Teclado, mouse, DPI e tema dependem de uma sessão de usuário real; seguem como verificação manual, descrita nos
@@ -52,7 +52,7 @@ acesso reduzido do Dependabot). O GitHub só lê o arquivo na `master`.
 
 O que fazer quando um chega:
 
-- **De ação:** ler as notas da versão antes de mesclar. A verificação **não exercita o `release.yml`** (ele só roda numa tag), então uma mudança na ação que publica só
+- **De ação:** ler as notas da versão antes de mesclar. A verificação **não exercita o `release.yml`** (ele só roda pelo botão de release), então uma mudança na ação que publica só
   aparece na próxima release.
 - **De pacote NuGet:** a verificação fica vermelha de propósito até as listas de licenças serem atualizadas (`THIRD-PARTY-NOTICES.md` e
   `third-party-licenses.json`, teste `ThirdPartyLicensesTests`). Se o pacote for o **Velopack**, atualize também a versão do `vpk` em `ci.yml`, `release.yml`,
@@ -78,8 +78,8 @@ O que fazer quando um chega:
   no workflow de release), as versões mais novas na data, todas em Node.js 24. As notas de cada versão não trazem mudança que nos afete (o `checkout@v7` só bloqueia o
   `pull_request_target` com fork, que não usamos) e os campos que usamos (`global-json-file`, `fetch-depth`, `files`, `fail_on_unmatched_files`, `generate_release_notes`, `body`,
   `name`, `draft`) continuam existindo. **Falta ver rodar:** o `ci.yml` roda no próprio pull request que traz a mudança; o `release.yml` (principalmente o
-  `action-gh-release`, no mesmo dia fixado pelo SHA da `v3.0.4`, que era o commit da `v3`: `docs/LANCAMENTO.md`) só roda na primeira tag.
+  `action-gh-release`, no mesmo dia fixado pelo SHA da `v3.0.4`, que era o commit da `v3`: `docs/LANCAMENTO.md`) só roda numa release; rodou pela primeira vez em 08/12/2026 (`v0.9.29`).
 - **Não verificado:** que o instalador gerado no GitHub instala e abre (só foi conferido o que o `verify-release.ps1` confere, não a execução) e a regra de proteção
   barrando um pull request vermelho (o dono marcou "Compilar e testar" como obrigatória em 26/11/2026).
-  O ensaio é a mesma parte que o workflow de release usa, então ficou provado no GitHub: restauração, compilação, `setup-dotnet`, `vpk`, `release.ps1` e conferência. Faltam, só na
-  primeira tag, a checagem da tag, a permissão de escrita do `GITHUB_TOKEN` e a criação da release.
+  O ensaio é a mesma parte que o workflow de release usa, então ficou provado no GitHub: restauração, compilação, `setup-dotnet`, `vpk`, `release.ps1` e conferência. O resto (a
+  permissão de escrita do `GITHUB_TOKEN` e a criação da release) foi visto na primeira release, `v0.9.29`, em 08/12/2026.
