@@ -3,8 +3,8 @@
   Prints the version of Apparatus, which is written in one place only: <Version> in Directory.Build.props.
 
 .DESCRIPTION
-  release.ps1 and verify-release.ps1 use it when no -Version is given, and the release workflow refuses a tag that says another
-  number. Fails when the file does not hold exactly one version in the X.Y.Z form.
+  release.ps1 and verify-release.ps1 use it when no -Version is given, and the release workflow refuses a confirmation that says
+  another number. Fails when the file does not hold exactly one version in the X.Y.Z form.
 
 .EXAMPLE
   .\build\get-version.ps1
