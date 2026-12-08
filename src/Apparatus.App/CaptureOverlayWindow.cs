@@ -104,6 +104,7 @@ public sealed class CaptureOverlayWindow : Window
     private AnnotationTool _tool = AnnotationTool.None;
     private Windows.UI.Color _color;
     private bool _pointerDown;
+    private bool _missedPress;                      // pressed outside the area while a tool is chosen
     private SelectionHandle _dragHandle;
     private Point _dragStart;
     private RectD _selectionAtDragStart;
@@ -148,6 +149,9 @@ public sealed class CaptureOverlayWindow : Window
     }
 
     public MonitorInfoData Monitor => _monitor;
+
+    /// <summary>It holds the area and an annotation tool is chosen.</summary>
+    public bool IsAnnotating => !_selection.IsEmpty && _tool != AnnotationTool.None;
 
     /// <summary>Places the window exactly over its monitor and shows it.</summary>
     public void ShowOverMonitor(bool activate)
@@ -547,7 +551,7 @@ public sealed class CaptureOverlayWindow : Window
 
         foreach (var (handle, rect) in _handles)
         {
-            rect.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
+            rect.Visibility = has && CanResize ? Visibility.Visible : Visibility.Collapsed;
             if (!has) continue;
             double x = handle switch
             {
@@ -610,15 +614,23 @@ public sealed class CaptureOverlayWindow : Window
         // A click outside a text being typed finishes it first.
         if (_textBox is not null && !ReferenceEquals(e.OriginalSource, _textBox)) CommitText();
 
+        var handle = HitSelection(p);
+
+        // With a tool chosen, here or on another monitor, a press outside the area is a miss while drawing, not a new area.
+        if (handle == SelectionHandle.None && _session.AnnotatingWindow is not null)
+        {
+            _missedPress = true;   // the focus goes back to the area when the button comes up
+            return;
+        }
+
         _root.CapturePointer(e.Pointer);
         _pointerDown = true;
         _dragStart = p;
         _selectionAtDragStart = _selection;
 
-        var handle = SelectionGeometry.HitTest(_selection, p.X, p.Y, GrabDip);
         if (handle is not (SelectionHandle.None or SelectionHandle.Inside))
         {
-            _dragHandle = handle;   // resizing works with any tool
+            _dragHandle = handle;   // only without a tool: see CanResize
             return;
         }
 
@@ -674,6 +686,14 @@ public sealed class CaptureOverlayWindow : Window
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (_missedPress)
+        {
+            // Ctrl+C, Ctrl+Z... must keep acting on the area, also after a click on another monitor (the press moved the focus there,
+            // and Windows only lets it be taken back once the click is over).
+            _missedPress = false;
+            DispatcherQueue.TryEnqueue(() => _session.AnnotatingWindow?.FocusMe());
+            return;
+        }
         if (!_pointerDown) return;
         OnPointerMoved(sender, e);   // the last position counts even if no move event came before the release
         _pointerDown = false;
@@ -695,9 +715,14 @@ public sealed class CaptureOverlayWindow : Window
         UpdateCursor(e.GetCurrentPoint(_root).Position);
     }
 
+    /// <summary>With an annotation tool chosen the selection keeps its size: no handles, and its border is there to draw on.</summary>
+    private bool CanResize => _tool == AnnotationTool.None;
+
+    private SelectionHandle HitSelection(Point p) => SelectionGeometry.HitTest(_selection, p.X, p.Y, GrabDip, CanResize);
+
     private void UpdateCursor(Point p)
     {
-        var handle = SelectionGeometry.HitTest(_selection, p.X, p.Y, GrabDip);
+        var handle = HitSelection(p);
         _root.SetCursor(handle switch
         {
             SelectionHandle.TopLeft or SelectionHandle.BottomRight => InputSystemCursorShape.SizeNorthwestSoutheast,

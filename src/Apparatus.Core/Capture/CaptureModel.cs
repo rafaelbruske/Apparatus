@@ -91,6 +91,16 @@ public static class SelectionGeometry
         return sel.Contains(x, y) ? SelectionHandle.Inside : SelectionHandle.None;
     }
 
+    /// <summary>
+    /// The same, for a selection that may or may not be resized. It cannot while an annotation tool is chosen: then there are no
+    /// handles, so the area up to its border is the inside (one draws right up to it) and everything beyond is outside.
+    /// </summary>
+    public static SelectionHandle HitTest(RectD sel, double x, double y, double grab, bool canResize)
+    {
+        if (canResize) return HitTest(sel, x, y, grab);
+        return !sel.IsEmpty && sel.Contains(x, y) ? SelectionHandle.Inside : SelectionHandle.None;
+    }
+
     /// <summary>The rectangle after dragging <paramref name="handle"/> of <paramref name="start"/> by (dx, dy); never smaller than <see cref="MinSize"/>, never outside <paramref name="bounds"/>.</summary>
     public static RectD Drag(RectD start, SelectionHandle handle, double dx, double dy, RectD bounds)
     {
