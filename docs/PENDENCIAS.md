@@ -248,6 +248,10 @@ Pendências do módulo (atualizado em 25/11/2026):
   enviada): a conferência da tag, a permissão do `GITHUB_TOKEN`, a criação da release, os anexos, as notas e se o instalador gerado lá instala e abre.
   Confira na primeira tag. Com publicação direta, uma falha no último passo deixa uma release pela metade: apague a release e a tag e refaça.
   **Ideia (sem decisão):** pacote delta com `vpk download github`.
+- **Botão de release (08/12/2026, pedido do dono):** o mesmo workflow também pode ser disparado por **Run workflow**, na aba Actions, na `master`, digitando
+  a versão do código como confirmação; recusa versão que já tem tag e cria a tag só ao publicar. O envio de tag segue como reserva. **Verificado:** o YAML e
+  as verificações de versão e de `master`, no Windows PowerShell, contra um repositório descartável. **Não verificado:** nada no GitHub (o botão só aparece
+  depois do merge, e o primeiro uso já publica). Depois da primeira release pelo botão, decidir se o envio de tag continua.
 - **Verificação dos pull requests (25/11/2026):** `.github/workflows/ci.yml` ("Verificar" / trabalho "Compilar e testar") compila o app e os projetos E2E, roda os
   testes unitários, confere a sintaxe dos scripts de `build\` e ensaia o instalador (`release.ps1` + `verify-release.ps1` com versão descartável) em cada pull
   request para a `master`. Guia em `docs/VERIFICACAO-PR.md`. **Verificado:** os passos do arquivo, extraídos e executados aqui na ordem, passam; o passo de

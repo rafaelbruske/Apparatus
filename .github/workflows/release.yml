@@ -1,4 +1,6 @@
-# Builds the installer and publishes the GitHub release when a version tag (v0.9.16, v1.0.0...) is pushed.
+# Builds the installer and publishes the GitHub release. Two ways to start it:
+#   - the "Run workflow" button in the Actions tab, on master, typing the version of the code to confirm (the tag is created at the end);
+#   - pushing a version tag (v0.9.16, v1.0.0...).
 # Any failed check stops the workflow BEFORE the release is created, so a broken installer is never published.
 # How to release, and what to do when this fails: docs/LANCAMENTO.md.
 name: Criar release
@@ -7,9 +9,20 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Para publicar, digite a versão que está no Directory.Build.props (X.Y.Z)'
+        required: true
+        type: string
 
 permissions:
   contents: write
+
+# One release at a time: two clicks in a row must not build and publish the same version side by side.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
   release:
@@ -24,29 +37,51 @@ jobs:
         with:
           fetch-depth: 0   # the whole history, to check the branch and to write the notes
 
-      # v0.9.16 and v1.0.0 only: a name such as v1.2.3-teste matches the trigger but is not a version of the sequence. The number
-      # must be the one written in the code (Directory.Build.props), so the release and the program never disagree.
-      - name: Conferir o nome da tag
+      # The number of the release is always the one written in the code (Directory.Build.props), so the release and the program never
+      # disagree. A tag only starts the release if it says that number (v1.2.3-teste matches the trigger but is not a version of the
+      # sequence). The button only works on master, asks for the number as a confirmation and refuses a version that has a tag.
+      - name: Conferir a versão
         env:
-          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+          TYPED: ${{ inputs.version }}   # through the environment: typed text is never pasted into the script
         run: |
-          if ($env:TAG -notmatch '^v(\d+\.\d+\.\d+)$') {
-            throw "A tag '$env:TAG' não é uma versão no formato vX.Y.Z."
-          }
-          $tagVersion = $Matches[1]
           $codeVersion = .\build\get-version.ps1
-          if ($tagVersion -ne $codeVersion) {
-            throw "A tag '$env:TAG' não bate com a versão do código ($codeVersion, em Directory.Build.props). Suba a versão por pull request ou corrija a tag."
+          $tag = "v$codeVersion"
+          if ($env:EVENT -eq 'workflow_dispatch') {
+            if ($env:REF -cne 'refs/heads/master') {
+              throw "O botão só publica a partir da master (foi escolhida '$env:REF_NAME')."
+            }
+            if ("$env:TYPED".Trim() -ne $codeVersion) {
+              throw "Confirmação errada: você digitou '$env:TYPED' e a versão do código é $codeVersion (Directory.Build.props). Nada foi publicado."
+            }
+            $existing = git ls-remote --tags origin "refs/tags/$tag"
+            if ($LASTEXITCODE -ne 0) {
+              throw "Não foi possível consultar as tags do repositório."
+            }
+            if ($existing) {
+              throw "A tag $tag já existe. Para lançar uma versão nova, suba o <Version> por pull request."
+            }
           }
-          "VERSION=$tagVersion" >> $env:GITHUB_ENV
+          else {
+            if ($env:REF_NAME -notmatch '^v(\d+\.\d+\.\d+)$') {
+              throw "A tag '$env:REF_NAME' não é uma versão no formato vX.Y.Z."
+            }
+            if ($Matches[1] -ne $codeVersion) {
+              throw "A tag '$env:REF_NAME' não bate com a versão do código ($codeVersion, em Directory.Build.props). Suba a versão por pull request ou corrija a tag."
+            }
+          }
+          "VERSION=$codeVersion" >> $env:GITHUB_ENV
+          "RELEASE_TAG=$tag" >> $env:GITHUB_ENV
 
       # A release must come from code that went through the pull request into master.
-      - name: Conferir que a tag está na master
+      - name: Conferir que o commit está na master
         run: |
           git fetch origin master
           git merge-base --is-ancestor $env:GITHUB_SHA origin/master
           if ($LASTEXITCODE -ne 0) {
-            throw "A tag $env:GITHUB_REF_NAME aponta para um commit que não está na master. Crie a tag depois do merge, em cima da master."
+            throw "O commit de $env:RELEASE_TAG não está na master. Lance depois do merge, em cima da master."
           }
 
       - name: Instalar o .NET
@@ -74,7 +109,10 @@ jobs:
       - name: Publicar a release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
         with:
-          name: Apparatus ${{ github.ref_name }}
+          # With the button there is no tag yet: the action creates it here, on the commit that was built and checked.
+          tag_name: ${{ env.RELEASE_TAG }}
+          target_commitish: ${{ github.sha }}
+          name: Apparatus ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: artifacts/releases/*

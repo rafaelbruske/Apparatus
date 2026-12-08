@@ -1,19 +1,22 @@
 # Como lançar uma versão
 
-O **GitHub compila o instalador e publica a release** quando uma tag de versão é enviada. Você só prepara a `master` e cria a tag. Se qualquer
-verificação falhar, o workflow para **antes** de criar a release: nada incompleto é publicado.
+O **GitHub compila o instalador e publica a release**. Você prepara a `master` e manda lançar, pelo botão na aba Actions ou enviando uma tag. Se
+qualquer verificação falhar, o workflow para **antes** de criar a release: nada incompleto é publicado.
 
 ## Passo a passo
 
 1. Suba a versão no `<Version>` do [`Directory.Build.props`](../Directory.Build.props) (a sequência é 0.9.x), no próprio pull request da mudança ou num só para
-   isso. Deixe tudo mesclado na `master` (ela só aceita mudanças por pull request) e atualize o clone: `git switch master` e `git pull`.
-2. Crie a tag **em cima da `master`**, `v` + a versão do código, e envie. Com a versão 0.9.16: `git tag v0.9.16` e `git push origin v0.9.16`. O comando
-   `.\build\get-version.ps1` mostra o número.
-3. Acompanhe na aba **Actions** do repositório (workflow "Criar release"). Leva alguns minutos.
-4. Quando termina, a release "Apparatus v0.9.16" já está **publicada**, com as notas geradas a partir dos pull requests mesclados desde a
-   release anterior e com o instalador, o zip portátil e os arquivos de atualização anexados.
+   isso, e deixe tudo mesclado na `master` (ela só aceita mudanças por pull request).
+2. No GitHub, abra a aba **Actions**, escolha **Criar release** à esquerda e clique em **Run workflow**. Deixe a branch `master`, **digite a versão**
+   que vai lançar (por exemplo `0.9.28`, sem o `v`) e confirme no botão verde. **A publicação é direta e pública**, sem rascunho.
+3. Acompanhe a execução na mesma aba. Leva alguns minutos. Não mescle outro pull request enquanto ela roda.
+4. Quando termina, a release "Apparatus v0.9.28" já está **publicada**, com a tag `v0.9.28` criada no commit que foi compilado, as notas geradas a
+   partir dos pull requests mesclados desde a release anterior e o instalador, o zip portátil e os arquivos de atualização anexados.
 5. Baixe o `Setup.exe` da release e instale pelo Explorador de Arquivos (duplo clique) para conferir. O build do GitHub não passa por nenhum teste
    de tela: quem confere o programa é você.
+
+**Pela tag (reserva):** em vez do passo 2, atualize o clone (`git switch master` e `git pull`), crie a tag **em cima da `master`**, `v` + a versão do
+código, e envie: `git tag v0.9.28` e `git push origin v0.9.28`. O comando `.\build\get-version.ps1` mostra o número.
 
 O `build\release.ps1` continua servindo para gerar um instalador **local**, para testar antes de lançar.
 
@@ -21,9 +24,10 @@ O `build\release.ps1` continua servindo para gerar um instalador **local**, para
 
 Roda num Windows do GitHub (`windows-latest`). Cada passo que falha encerra tudo:
 
-1. **Nome da tag:** só aceita `vX.Y.Z`, com o mesmo número do `Directory.Build.props`. Uma tag como `v1.2.3-teste` casa com o gatilho do GitHub, mas é
-   recusada aqui, assim como uma tag que diga outra versão.
-2. **Tag na `master`:** recusa uma tag que aponte para um commit que não foi mesclado.
+1. **Versão:** o número é sempre o do `Directory.Build.props`.
+   - Pelo botão: só aceita a `master`, exige que o texto digitado seja esse número (espaços em volta são ignorados) e recusa uma versão que já tem tag.
+   - Pela tag: só aceita `vX.Y.Z` com esse número. Uma tag como `v1.2.3-teste` casa com o gatilho do GitHub, mas é recusada aqui.
+2. **Commit na `master`:** recusa lançar um commit que não foi mesclado.
 3. **.NET:** instala o SDK da versão do `global.json`.
 4. **Testes:** `dotnet test tests/Apparatus.Core.Tests` (tem de ficar verde).
 5. **vpk:** instala o empacotador do Velopack na versão que o app usa (1.2.161).
@@ -35,16 +39,26 @@ Roda num Windows do GitHub (`windows-latest`). Cada passo que falha encerra tudo
    - que o `Apparatus.exe` diz ser desta versão;
    - que as licenças estão na pasta publicada **e dentro do pacote** que o instalador e as atualizações entregam.
 8. **Publicação:** cria a release (sem rascunho) com as notas geradas, agrupadas por rótulo (`.github/release.yml`), e anexa tudo de
-   `artifacts\releases`. Falha se não houver arquivo para anexar.
+   `artifacts\releases`. Pelo botão, é aqui que a tag é criada. Falha se não houver arquivo para anexar.
+
+Duas execuções não rodam ao mesmo tempo (`concurrency`): a segunda espera a primeira.
 
 ## Quando o workflow falha
 
 - Veja o passo marcado em vermelho na aba Actions; a mensagem diz o que faltou.
-- Se falhou **antes** do passo 8, nenhuma release foi criada. Corrija na `master` (por pull request), apague a tag e crie de novo:
-  `git push origin --delete v0.9.16`, `git tag -d v0.9.16`, e volte ao passo 2.
-- Se falhou **no** passo 8 depois de criar a release, apague a release e a tag no GitHub e refaça.
+- **Pelo botão,** se falhou **antes** do passo 8, não há release nem tag para apagar. Corrija na `master` (por pull request) e use o botão de novo.
+- **Pela tag,** se falhou **antes** do passo 8, nenhuma release foi criada. Corrija na `master`, apague a tag e crie de novo:
+  `git push origin --delete v0.9.28` e `git tag -d v0.9.28`.
+- Se falhou **no** passo 8, olhe as páginas Releases (inclusive rascunhos) e Tags: apague o que tiver sido criado e refaça.
+- Se o passo 8 falhar com `Resource not accessible by integration` depois de a `master` ter andado durante a execução, lance de novo: a documentação da
+  ação avisa que o token do workflow pode não conseguir criar a tag num commit que já não é o mais recente.
 
 ## Por que é assim
+
+- **Botão com a versão digitada (08/12/2026, pedido do dono).** Lançar sem terminal, mas sem publicar com dois cliques distraídos: quem lança tem de
+  saber o que está lançando. A tag nasce só no passo 8, então uma falha antes dele não deixa tag para apagar. O envio de tag continua funcionando como
+  reserva, ao menos até o botão ter publicado uma release com sucesso. Não há publicação automática a cada merge: a versão também sobe para gerar
+  instaladores de teste. O texto digitado chega ao script por variável de ambiente, nunca colado dentro dele.
 
 - **Publicação direta, sem rascunho.** Decisão do dono do projeto. Como não há como conferir o instalador antes de ele ficar público, as
   verificações do workflow são rigorosas: é por isso que ele compara o feed com o arquivo e olha dentro do pacote.
@@ -74,9 +88,13 @@ Roda num Windows do GitHub (`windows-latest`). Cada passo que falha encerra tudo
 - **Já visto no GitHub** (26/11/2026, pela verificação dos pull requests, que repete os passos 3 a 7 com uma versão descartável; `docs/VERIFICACAO-PR.md`): o
   runner restaura e compila o app sem a máquina do mantenedor, o `setup-dotnet` acha o SDK do `global.json`, o `vpk` fica no `PATH`, o `release.ps1` gera o
   `Setup.exe` (82 MB) sem faltar licença e a conferência dá OK.
-- **Não verificado:** o workflow de release **nunca rodou**. Só a primeira tag mostra: a checagem do nome da tag e da presença na `master`, se o `GITHUB_TOKEN`
-  pode escrever (Settings → Actions → General → Workflow permissions), a criação da release, se as notas saem agrupadas e se o `Setup.exe` gerado lá instala e
-  abre. Espere ajustes na primeira tentativa; uma tag que falha antes do passo 8 não deixa nada publicado.
+- **Verificado nesta máquina (08/12/2026, com o botão):** o YAML lê sem erro e os passos 1 e 2, extraídos do arquivo e executados no Windows PowerShell
+  contra um repositório descartável, aceitam e recusam o esperado: versão certa, errada, vazia, com `v` ou com trecho de código; outra branch (inclusive
+  `Master`); versão que já tem tag; remoto inacessível; tag certa, de outra versão ou fora do formato; commit dentro e fora da `master`.
+- **Não verificado:** o workflow de release **nunca rodou**. Só a primeira execução mostra: o botão e o campo na tela do GitHub (aparecem depois que o arquivo
+  chega à `master`), os passos no PowerShell 7 do runner, se o `GITHUB_TOKEN` pode escrever (Settings → Actions → General → Workflow permissions), a criação da
+  tag e da release pela ação, se as notas saem agrupadas e se o `Setup.exe` gerado lá instala e abre. Espere ajustes na primeira tentativa; uma execução que
+  falha antes do passo 8 não deixa nada publicado.
 
 ## Atualização automática pelo GitHub (25/11/2026)
 

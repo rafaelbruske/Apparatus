@@ -42,10 +42,11 @@ dotnet test tests/Apparatus.Core.Tests --no-restore
   gerar uma versão nova, suba esse número, seguindo a sequência (0.9.x), num pull request; a tag da release tem de ser `v` + esse número. `-Version` só serve para
   um build descartável. O `release.ps1` cria o delta sobre a versão anterior e copia `LICENSE`, `THIRD-PARTY-NOTICES.md` e `licenses\` para o pacote. Sem assinatura de código, o SmartScreen avisa na primeira execução.
 - A `master` só aceita pull request, e cada um passa por uma verificação no GitHub (compila, testes, ensaio do instalador; `docs/VERIFICACAO-PR.md`).
-  Rode os testes e o `verify-release.ps1` antes de abrir o PR, para não descobrir no GitHub. Para lançar, crie a tag `vX.Y.Z` **na `master`** e envie (`git push origin vX.Y.Z`): o workflow
+  Rode os testes e o `verify-release.ps1` antes de abrir o PR, para não descobrir no GitHub. Para lançar, use o botão **Run workflow** de "Criar release" na
+  aba Actions (na `master`, digitando a versão) ou, como reserva, envie a tag `vX.Y.Z` criada **na `master`** (`git push origin vX.Y.Z`): o workflow
   `.github/workflows/release.yml` roda os testes, gera o instalador, confere com `build\verify-release.ps1` e **publica** a release no GitHub.
-  Passo a passo em `docs/LANCAMENTO.md`. **Não crie nem envie tag sem o dono do projeto pedir**: publicar é público e a release pela metade
-  precisa ser desfeita à mão. O `release.ps1` falha se faltar licença (`-AllowMissingLicenses` só para teste local).
+  Passo a passo em `docs/LANCAMENTO.md`. **Não crie nem envie tag, nem dispare o workflow de release, sem o dono do projeto pedir**: publicar é público e a
+  release pela metade precisa ser desfeita à mão. O `release.ps1` falha se faltar licença (`-AllowMissingLicenses` só para teste local).
 
 ## Regras do projeto
 
