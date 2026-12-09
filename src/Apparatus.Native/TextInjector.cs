@@ -116,24 +116,6 @@ public sealed unsafe class ClipboardAccess : IDisposable
         finally { PInvoke.CloseClipboard(); }
     }
 
-    /// <summary>
-    /// True when the clipboard is empty or holds only text, i.e. it can be replaced and restored without
-    /// losing anything (an image or a copied file would be lost).
-    /// </summary>
-    public bool IsSafeToReplace()
-    {
-        if (!Open()) return false;
-        try
-        {
-            for (uint f = PInvoke.EnumClipboardFormats(0); f != 0; f = PInvoke.EnumClipboardFormats(f))
-            {
-                if (f is not (CF_TEXT or CF_OEMTEXT or CF_UNICODETEXT or CF_LOCALE)) return false;
-            }
-            return true;
-        }
-        finally { PInvoke.CloseClipboard(); }
-    }
-
     /// <summary>Replaces the clipboard with <paramref name="text"/> (or empties it when null), hidden from history/cloud sync.</summary>
     public bool SetText(string? text)
     {
@@ -184,7 +166,9 @@ public sealed record ClipboardCapture(string Text, string Source);
 /// <summary>Types and pastes text into whichever window has the focus. Not thread-safe: use from one worker thread.</summary>
 public sealed unsafe class TextInjector : IDisposable
 {
-    private const ushort VK_BACK = 0x08, VK_RETURN = 0x0D, VK_LEFT = 0x25, VK_CONTROL = 0x11, VK_V = 0x56;
+    private const ushort VK_BACK = 0x08, VK_RETURN = 0x0D, VK_LEFT = 0x25, VK_LCONTROL = 0xA2, VK_V = 0x56;
+    private const int PasteKeyPauseMs = 20;
+    private const int BackspaceStepMs = 6;
     private const int TypeChunk = 24;
 
     private readonly ClipboardAccess _clipboard = new();
@@ -203,7 +187,18 @@ public sealed unsafe class TextInjector : IDisposable
         }
     }
 
-    public void Backspaces(int count) => PressRepeatedly(VK_BACK, count);
+    /// <summary>
+    /// Erases <paramref name="count"/> characters, one Backspace at a time with a short pause between them. Sent as a burst of ten events,
+    /// one of the Backspaces was now and then lost by the new Notepad, and the first character of the trigger stayed in the text.
+    /// </summary>
+    public void Backspaces(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Send(new[] { Key(VK_BACK, up: false), Key(VK_BACK, up: true) });
+            if (i < count - 1) Thread.Sleep(BackspaceStepMs);
+        }
+    }
 
     public void Left(int count) => PressRepeatedly(VK_LEFT, count, extended: true);
 
@@ -258,24 +253,29 @@ public sealed unsafe class TextInjector : IDisposable
 
     /// <summary>
     /// Pastes through the clipboard (multi-line text must not be typed: Enter would "send" in chat apps), then
-    /// puts the previous text back. Returns false, without touching anything, if that cannot be done safely.
+    /// puts the previous text back. If the clipboard has no text (an image, copied files) it is discarded: it cannot be put back.
+    /// Returns false, without pasting, only when the clipboard could not be written.
     /// </summary>
     public bool Paste(string text)
     {
-        if (!_clipboard.IsSafeToReplace()) return false;
+        // Text on the clipboard is kept and put back afterwards, whatever else comes with it (apps add formats of their own to a plain
+        // copy). With no text at all (an image, copied files) there is nothing to put back: it is discarded and the snippet is pasted.
         string? previous = _clipboard.GetText();
 
         if (!_clipboard.SetText(text.Replace("\n", "\r\n"))) return false;
         uint ours = _clipboard.SequenceNumber;
 
-        Send(new[]
-        {
-            Key(VK_CONTROL, up: false), Key(VK_V, up: false), Key(VK_V, up: true), Key(VK_CONTROL, up: true),
-        });
+        // Ctrl+V as separate steps with short pauses, and the left Ctrl key: sent as one burst, a slow target (the new Notepad) sometimes
+        // saw the V without the Ctrl and typed a "v" instead of pasting.
+        Send(new[] { Key(VK_LCONTROL, up: false) });
+        Thread.Sleep(PasteKeyPauseMs);
+        Send(new[] { Key(VK_V, up: false), Key(VK_V, up: true) });
+        Thread.Sleep(PasteKeyPauseMs);
+        Send(new[] { Key(VK_LCONTROL, up: true) });
         Thread.Sleep(180);   // the target reads the clipboard asynchronously after Ctrl+V
 
-        // Restore only if nobody copied something else in the meantime.
-        if (_clipboard.SequenceNumber == ours) _clipboard.SetText(previous);
+        // Put the text back only if nobody copied something else in the meantime.
+        if (previous is not null && _clipboard.SequenceNumber == ours) _clipboard.SetText(previous);
         return true;
     }
 
