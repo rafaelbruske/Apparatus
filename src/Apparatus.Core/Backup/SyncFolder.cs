@@ -97,10 +97,7 @@ public sealed class SyncFolder
             if (withNew is { State: FolderFileState.Readable, Encrypted: true })
                 return Accept(password, "Senha aceita: ela abre o arquivo da pasta.");
             if (withNew.State == FolderFileState.Absent)
-            {
-                _password.Set(password);
-                return WriteWithNew(cipher, "Senha guardada. O arquivo da pasta é gravado criptografado.");
-            }
+                return WriteWithNew(cipher, password, "Senha guardada. O arquivo da pasta é gravado criptografado.");
             if (withNew.State == FolderFileState.Unreadable) return new(false, withNew.Problem);
 
             var current = Read(Cipher());
@@ -113,8 +110,7 @@ public sealed class SyncFolder
                     ? new(false, $"Há alterações de {current.Manifest!.Machine} que este computador ainda não importou. Importe-as antes de trocar a senha.")
                     : Accept(password, $"Senha guardada. Importe as alterações de {current.Manifest!.Machine}; depois o arquivo passa a ser gravado criptografado.");
             }
-            _password.Set(password);
-            return WriteWithNew(cipher, "Senha guardada. O arquivo da pasta foi regravado criptografado.");
+            return WriteWithNew(cipher, password, "Senha guardada. O arquivo da pasta foi regravado criptografado.");
         }
     }
 
@@ -128,13 +124,14 @@ public sealed class SyncFolder
             if (file is { State: FolderFileState.Readable, Encrypted: true } && Unseen(file.Manifest!))
                 return new(false, $"Há alterações de {file.Manifest!.Machine} que este computador ainda não importou. Importe-as antes de desligar a criptografia.");
 
-            _password.Clear();
-            _cipher = null;
+            // The file first, the saved password after: if the folder cannot be written, the password must still be there to open the file.
             if (file is { State: FolderFileState.Readable, Encrypted: true })
             {
                 WriteFile(null);
+                ForgetPassword();
                 return new(true, "Criptografia desligada. O arquivo da pasta foi regravado sem criptografia.");
             }
+            ForgetPassword();
             return new(true, file.State is FolderFileState.NeedsPassword or FolderFileState.WrongPassword
                 ? "Criptografia desligada neste computador. O arquivo da pasta continua criptografado e não será substituído."
                 : "Criptografia desligada.");
@@ -149,11 +146,22 @@ public sealed class SyncFolder
         return new(true, message);
     }
 
-    private SyncPasswordResult WriteWithNew(BackupCipher cipher, string message)
+    /// <summary>
+    /// Writes the folder's file with the new password and only then saves it on this computer. The other way round, a folder that
+    /// cannot be written left this computer with a password the file does not have (and "wrong password" for the file it has).
+    /// </summary>
+    private SyncPasswordResult WriteWithNew(BackupCipher cipher, string password, string message)
     {
-        _cipher = null;
         WriteFile(cipher);
+        _password.Set(password);
+        _cipher = null;
         return new(true, message);
+    }
+
+    private void ForgetPassword()
+    {
+        _password.Clear();
+        _cipher = null;
     }
 
     private bool Unseen(BackupManifest manifest) => SyncPolicy.IsUnseenFromElsewhere(manifest, _machine, _seenUtc);

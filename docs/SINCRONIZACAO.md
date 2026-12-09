@@ -32,6 +32,9 @@ Com a criptografia ligada, nada é gravado em claro: se a senha guardada não pu
 desligar a criptografia é recusado enquanto houver alterações não importadas. Se o arquivo da pasta aparecer sem criptografia num
 computador que a tem ligada, a tela avisa, e a janela de importação também.
 
+Definir, trocar ou desligar a senha **grava primeiro o arquivo da pasta e só depois guarda ou apaga a senha neste computador**. Se
+a pasta não puder ser gravada, a tela mostra o erro e nada muda: a senha de antes continua abrindo o arquivo de antes, e dá para tentar de novo.
+
 ## Formato criptografado (`BackupCipher`)
 
 `"APPENC" | versão | derivação | iterações | sal (16) | nonce (12) | zip cifrado | selo (16)`

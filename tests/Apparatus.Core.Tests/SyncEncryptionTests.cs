@@ -259,6 +259,60 @@ public sealed class SyncFolderTests : IDisposable
         Assert.False(BackupCipher.IsEncrypted(Bytes));
     }
 
+    // A folder that cannot be written: the temporary file next to the backup is held open, so the write fails the way a locked file does.
+    private FileStream BlockWrites() => new(FileInFolder + ".tmp", FileMode.Create, FileAccess.Write, FileShare.None);
+
+    private static void AssertCouldNotWrite(Exception? error) =>
+        Assert.True(error is IOException or UnauthorizedAccessException, error?.GetType().Name ?? "no error");
+
+    [Fact]
+    public void SettingAPassword_WhenTheFolderCannotBeWritten_ChangesNothing()
+    {
+        var a = New("A");
+        a.AddSnippet("um");
+        a.Sync.Write();
+        byte[] before = Bytes;
+
+        using (BlockWrites())
+            AssertCouldNotWrite(Record.Exception(() => a.Sync.SetPassword(Password)));
+
+        Assert.False(a.Sync.EncryptionEnabled);
+        Assert.Equal(before, Bytes);
+        Assert.Equal(FolderFileState.Readable, a.Sync.Peek().State);
+    }
+
+    [Fact]
+    public void ChangingThePassword_WhenTheFolderCannotBeWritten_KeepsTheOldOne()
+    {
+        var a = New("A");
+        a.AddSnippet("um");
+        a.Sync.SetPassword(Password);
+        byte[] before = Bytes;
+
+        using (BlockWrites())
+            AssertCouldNotWrite(Record.Exception(() => a.Sync.SetPassword("outra-senha-longa")));
+
+        Assert.True(a.Sync.EncryptionEnabled);
+        Assert.Equal(before, Bytes);
+        Assert.Equal(FolderFileState.Readable, a.Sync.Peek().State);   // the saved password still opens the file
+    }
+
+    [Fact]
+    public void TurningEncryptionOff_WhenTheFolderCannotBeWritten_KeepsThePasswordThatOpensTheFile()
+    {
+        var a = New("A");
+        a.AddSnippet("um");
+        a.Sync.SetPassword(Password);
+        byte[] before = Bytes;
+
+        using (BlockWrites())
+            AssertCouldNotWrite(Record.Exception(() => a.Sync.RemovePassword()));
+
+        Assert.True(a.Sync.EncryptionEnabled);
+        Assert.Equal(before, Bytes);
+        Assert.Equal(FolderFileState.Readable, a.Sync.Peek().State);
+    }
+
     [Fact]
     public void WhenTheSavedPasswordCanNoLongerBeRead_NothingIsWrittenInClear()
     {

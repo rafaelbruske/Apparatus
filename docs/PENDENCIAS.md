@@ -304,6 +304,15 @@ Pendências do módulo (atualizado em 25/11/2026):
   segurança), Google Drive direto e WebDAV/OneDrive. **Não verificado:** escolher a pasta na tela, importar à mão um arquivo criptografado,
   trocar a senha pela tela, editor de ações com "Inserir snippet", avisos na área de notificação, dois computadores e nuvem de verdade,
   `Apparatus.E2E.Start --sync`. **Atenção:** uma versão anterior do Apparatus na mesma pasta substitui o arquivo criptografado por um legível.
+- **Sincronização: a senha só muda depois de gravar o arquivo (09/12/2026, a pedido do dono; corrigido, ainda não testado):** `SyncFolder`
+  guardava ou apagava a senha deste computador **antes** de gravar o arquivo da pasta. Se a gravação falhasse (pasta somente leitura, disco
+  cheio, arquivo preso pela nuvem), os dois ficavam diferentes: ao **trocar** a senha, o computador ficava com a nova e o arquivo com a
+  antiga, e uma segunda tentativa dizia "criptografado com outra senha"; ao **desligar** a criptografia, o computador perdia a senha do
+  arquivo que continuava criptografado. Agora `SetPassword` e `RemovePassword` gravam primeiro e só então guardam ou apagam a senha: se
+  a gravação falha, nada muda (a tela mostra o erro e dá para tentar de novo). Se for a gravação da senha local que falhar depois do
+  arquivo, o arquivo já está com a senha nova e digitá-la de novo é aceito ("Senha aceita"). **Escritos e ainda não executados:** 3 testes
+  em `SyncEncryptionTests` (falha de gravação ao definir, trocar e desligar; a falha é simulada segurando o `.tmp` aberto). **Falta:**
+  rodar a suíte e conferir na tela, com uma pasta somente leitura.
 - **Item fixado no menu Iniciar rodava outra ação depois de importar um backup (08/12/2026, achado ao planejar a sincronização; corrigido):**
   o fixado guardava o número local da ação, e no outro computador esse número podia ser de outra (num teste, "Abrir relatorio" executava
   "Desligar o PC"). Valia para "Importar backup" e "Importar da pasta". Agora os fixados são traduzidos ao importar (`docs/FASE6.md`).
