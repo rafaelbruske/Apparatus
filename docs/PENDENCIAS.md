@@ -289,6 +289,11 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Item fixado no menu Iniciar rodava outra ação depois de importar um backup (08/12/2026, achado ao planejar a sincronização; corrigido):**
+  o fixado guardava o número local da ação, e no outro computador esse número podia ser de outra (num teste, "Abrir relatorio" executava
+  "Desligar o PC"). Valia para "Importar backup" e "Importar da pasta". Agora os fixados são traduzidos ao importar (`docs/FASE6.md`).
+  **Verificado:** testes unitários (`PinnedActionImportTests`, 6 dos 7 falhavam antes). **Não verificado:** na tela e entre dois computadores
+  de verdade. **Não conserta fixados que uma importação antiga já deixou errados:** desafixe e fixe de novo.
 - **"Não foi possível concluir a captura" ao copiar (28/11/2026, relatado pelo dono; corrigido):** o registro do app instalado mostrou 4 falhas
   (0.9.16, 0.9.18 e 0.9.24), todas `0x800401D0` no `Clipboard.Flush()`: outro programa estava com a área de transferência aberta, e o app desistia na
   primeira recusa. Agora tenta por cerca de 1 s nos seis pontos que copiam; nos cinco fora da captura, uma recusa antes ficava só no registro (e o
@@ -379,7 +384,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (915 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (922 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

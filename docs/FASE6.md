@@ -22,6 +22,10 @@ tarefas própria (A2) **não foi feita**, de propósito (veja o fim).
 - **Arquivo `.apparatus`** (zip com um JSON por parte): configurações, snippets, ações/macros e menu Iniciar. Exportar e importar
   em Configurações → Backup e sincronização. Ao importar, uma janela mostra de onde veio e deixa escolher as partes. Snippets e
   ações de mesmo nome são atualizados (não duplicam); configurações e menu Iniciar são substituídos.
+- **Ações fixadas no menu Iniciar (desde 08/12/2026).** O fixado guarda o número que a ação tem no `actions.db`, diferente em cada
+  computador. O backup passou a escrever esse número junto de cada ação, e a importação traduz os fixados para os números daqui
+  (`PinnedActionTranslator`); nos backups antigos, ou sem a parte das ações, vale o nome. **Um fixado sem correspondência certa
+  fica de fora e é informado:** um atalho a menos incomoda, um que roda outra ação é perigoso.
 - **Fica de fora**: histórico da área de transferência (sensível), estatísticas de uso, código das extensões e o backup dos ajustes
   do registro. Também não viajam, e nem sobrescrevem o que há no computador de destino: atalho do launcher, iniciar com o
   Windows, pastas indexadas, histórico da área de transferência, tecla Windows e extensões ativas, e a própria pasta de

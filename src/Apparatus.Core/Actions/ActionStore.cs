@@ -201,9 +201,31 @@ public sealed class ActionStore : IDisposable
     // -------------------------------------------------------- import/export
 
     public string ExportJson() => JsonSerializer.Serialize(new PortableFile(1, All.Select(a => new PortableAction(
-        a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps.Select(s => s.Clone()).ToList())).ToList()), PortableJson);
+        a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps.Select(s => s.Clone()).ToList(), a.Id)).ToList()), PortableJson);
 
-    public sealed record ImportResult(int Imported, int Updated, IReadOnlyList<string> Skipped);
+    public sealed record ImportResult(int Imported, int Updated, IReadOnlyList<string> Skipped)
+    {
+        /// <summary>Id the action had in the imported file → id it has here. Empty for files that carry no ids.</summary>
+        public IReadOnlyDictionary<long, long> IdMap { get; init; } = new Dictionary<long, long>();
+    }
+
+    /// <summary>
+    /// The ids and names written in an exported file. The ids belong to the computer that exported it; they only serve to follow
+    /// references (a pinned action) made inside that same backup. Empty when the file carries none.
+    /// </summary>
+    public static IReadOnlyDictionary<long, string> ReadExportedIds(string json)
+    {
+        PortableFile? file;
+        try { file = JsonSerializer.Deserialize<PortableFile>(json, PortableJson); }
+        catch (JsonException) { return new Dictionary<long, string>(); }
+
+        var names = new Dictionary<long, string>();
+        foreach (var p in file?.Actions ?? new())
+        {
+            if (p.LocalId > 0 && p.Name is { } name) names[p.LocalId] = name.Trim();
+        }
+        return names;
+    }
 
     /// <summary>Imports actions; same-name ones are updated. Imported hotkeys that clash are dropped (the action is kept).</summary>
     public ImportResult ImportJson(string json)
@@ -215,6 +237,7 @@ public sealed class ActionStore : IDisposable
 
         int imported = 0, updated = 0;
         var skipped = new List<string>();
+        var idMap = new Dictionary<long, long>();
         foreach (var p in file.Actions)
         {
             var existing = All.FirstOrDefault(a => a.Name.Equals(p.Name?.Trim(), StringComparison.CurrentCultureIgnoreCase));
@@ -230,7 +253,8 @@ public sealed class ActionStore : IDisposable
             try
             {
                 if (ValidateHotkey(a) is not null) a.Hotkey = "";   // keep the action, lose the clashing hotkey
-                Save(a);
+                var saved = Save(a);
+                if (p.LocalId > 0) idMap[p.LocalId] = saved.Id;
                 if (existing is null) imported++; else updated++;
             }
             catch (ActionValidationException ex)
@@ -238,13 +262,13 @@ public sealed class ActionStore : IDisposable
                 skipped.Add($"{p.Name}: {ex.Message}");
             }
         }
-        return new ImportResult(imported, updated, skipped);
+        return new ImportResult(imported, updated, skipped) { IdMap = idMap };
     }
 
     private sealed record PortableFile(int Version, List<PortableAction> Actions);
 
     private sealed record PortableAction(string? Name, string? Category, string? Hotkey, ScopeMode Scope,
-        List<string>? ScopeApps, bool Enabled, ErrorPolicy OnError, List<ActionStep>? Steps);
+        List<string>? ScopeApps, bool Enabled, ErrorPolicy OnError, List<ActionStep>? Steps, long LocalId = 0);
 
     // ----------------------------------------------------------------- seed
 
