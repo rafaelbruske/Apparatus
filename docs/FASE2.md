@@ -27,7 +27,10 @@ Estado: **implementada e verificada** com um teste de ponta a ponta automático 
 
 - **Como inserir** (por snippet): Automático (digita textos curtos de uma linha, cola os longos ou multilinha, para
   que `Enter` nunca "envie" uma mensagem de chat), Sempre digitar ou Sempre colar. A colagem restaura o texto
-  anterior da área de transferência e a esconde do histórico do Windows (Win+V) e da nuvem.
+  anterior da área de transferência e a esconde do histórico do Windows (Win+V) e da nuvem. Se a área de transferência
+  tem **texto**, ele é guardado e devolvido depois, mesmo que venha com outros formatos (a perda é só a formatação). Se não tem
+  nenhum texto (uma imagem, arquivos copiados), isso **é descartado**: não há como devolvê-lo, e o snippet é colado do mesmo jeito
+  (antes o app desistia de colar e digitava, o que estragava textos longos). O `Ctrl+V` é enviado em passos, com pausas de 20 ms.
 - **Configurações:** liga/desliga a expansão (também na bandeja), lista de aplicativos onde nunca expandir
   (padrão: gerenciadores de senha e área de trabalho remota).
 

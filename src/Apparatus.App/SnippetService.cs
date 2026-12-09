@@ -15,6 +15,8 @@ public sealed class SnippetService : IDisposable
 {
     private const int MaxBusyMs = 2500;          // safety: the keyboard is never held longer than this
     private const int AutoPasteThreshold = 120;  // longer text is pasted instead of typed
+    private const int EraseLeadMs = 40;          // wait before erasing the trigger
+    private const int EraseSettleMs = 60;        // wait after erasing it, before the text goes in
 
     private readonly AppServices _services;
     private readonly DispatcherQueue _ui;
@@ -214,7 +216,11 @@ public sealed class SnippetService : IDisposable
 
             var rendered = template.Render(SnippetContext.Create(template.UsesClipboard ? _injector.Clipboard.GetText() : null), values);
             int erase = TriggerBuffer.EraseCount(snippet.Trigger.Length, lastTyped.Length, lastKeyReachedProgram);
+            // Give the program time to take in the last letters the user typed before erasing them, and to take in the erasing before the
+            // text goes in: with no pause the new Notepad now and then kept the first character of the trigger (";" of ";setup").
+            Thread.Sleep(EraseLeadMs);
             _injector.Backspaces(erase);
+            Thread.Sleep(EraseSettleMs);
             AppLog.Info($"[expand {snippet.Trigger}] erased {erase} after {clock.ElapsedMilliseconds} ms");
             Insert(rendered, snippet.Mode);
             _services.Snippets.RecordUse(snippet.Id);
