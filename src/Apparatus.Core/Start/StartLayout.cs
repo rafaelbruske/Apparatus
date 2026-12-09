@@ -294,10 +294,16 @@ public sealed class StartLayoutStore
     /// <summary>
     /// Replaces the whole layout with the one in <paramref name="json"/> (after cleaning it: no item without a key, no key
     /// pinned twice, no unnamed section, no more than <see cref="MaxQuick"/> quick items). Returns how many items were pinned.
+    /// <paramref name="adapt"/> translates each item to this computer before the cleaning; an item it answers null for is left out.
     /// </summary>
-    public int ImportJson(string json)
+    public int ImportJson(string json, Func<StartItem, StartItem?>? adapt = null)
     {
         var imported = JsonSerializer.Deserialize<StartLayout>(json, Json) ?? throw new JsonException("layout vazio");
+        if (adapt is not null)
+        {
+            foreach (var section in imported.Sections ?? new()) section.Items = (section.Items ?? new()).Select(adapt).OfType<StartItem>().ToList();
+            imported.Quick = (imported.Quick ?? new()).Select(adapt).OfType<StartItem>().ToList();
+        }
 
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var clean = new StartLayout { Seeded = true };

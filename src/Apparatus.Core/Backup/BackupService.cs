@@ -186,7 +186,17 @@ public sealed class BackupService
 
         if (parts.HasFlag(BackupParts.StartLayout) && content.StartJson is not null)
         {
-            try { pinned = _start.ImportJson(content.StartJson); }
+            // After the actions, so that pins can point to the ones just imported.
+            var pins = new PinnedActionTranslator(
+                actions?.IdMap ?? new Dictionary<long, long>(),
+                content.ActionsJson is null ? new Dictionary<long, string>() : ActionStore.ReadExportedIds(content.ActionsJson),
+                _actions.All);
+            try
+            {
+                pinned = _start.ImportJson(content.StartJson, pins.Translate);
+                if (pins.LeftOut.Count > 0)
+                    problems.Add($"Menu Iniciar: fixados de ações que não existem neste computador ficaram de fora ({string.Join(", ", pins.LeftOut.Distinct())}).");
+            }
             catch (JsonException ex) { problems.Add($"Menu Iniciar ilegível: {ex.Message}"); }
         }
 
