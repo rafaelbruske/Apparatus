@@ -15,6 +15,12 @@ public sealed class Snippet
 {
     public long Id { get; set; }
 
+    /// <summary>
+    /// Identity that is the same on every computer (<see cref="Id"/> is the number in this database only). Given when the item is first saved;
+    /// a backup carries it, so an item renamed on one computer is still recognised on another.
+    /// </summary>
+    public string Uid { get; set; } = "";
+
     public string Name { get; set; } = "";
 
     /// <summary>Text that expands in place while typing (e.g. ";email"). Empty means launcher-only.</summary>

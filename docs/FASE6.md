@@ -71,7 +71,7 @@ App     RecordingBanner.cs           the red bar; ActionsWindow (recording flow)
   os ajustes por registro (Fase 5) cobrem o uso diário sem esse risco.
 - A gravação não grava mouse, e não grava em programas em modo administrador (mesma limitação do gancho de teclado).
 - A sincronização é por arquivo único: duas alterações simultâneas em computadores diferentes não se mesclam; vale a última
-  importada, com a proteção contra sobrescrita descrita acima. Não há criptografia do arquivo (ele pode conter ações e textos
-  de snippets): deixe-o numa pasta que só você acessa.
+  importada, com a proteção contra sobrescrita descrita acima. O arquivo da pasta pode conter ações e textos de snippets; desde
+  08/12/2026 há criptografia opcional com senha ([SINCRONIZACAO.md](SINCRONIZACAO.md)).
 - **Não verificado com cliques reais:** os diálogos de gravar/importar, os seletores de arquivo e pasta e os botões da pasta de
   sincronização. A lógica e o fluxo de arquivos estão cobertos pelos testes acima; a interface foi vista em captura.

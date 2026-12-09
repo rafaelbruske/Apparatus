@@ -767,10 +767,18 @@ public sealed partial class ActionsView : UserControl
             {
                 var combo = new ComboBox { Header = field.Label, HorizontalAlignment = HorizontalAlignment.Stretch };
                 var names = _services.Snippets.All.Select(s => s.Name).ToList();
-                if (current.Length > 0 && !names.Contains(current, StringComparer.CurrentCultureIgnoreCase)) names.Insert(0, current);
+                // The snippet may have been renamed since the step was saved: show the name it has now (the step is not touched).
+                string shown = SnippetReference.Resolve(step, _services.Snippets.All)?.Name ?? current;
+                if (shown.Length > 0 && !names.Contains(shown, StringComparer.CurrentCultureIgnoreCase)) names.Insert(0, shown);
                 combo.ItemsSource = names;
-                combo.SelectedItem = names.FirstOrDefault(n => n.Equals(current, StringComparison.CurrentCultureIgnoreCase));
-                combo.SelectionChanged += (_, _) => { if (combo.SelectedItem is string s) { step.Args[field.Key] = s; StepChanged(); } };
+                combo.SelectedItem = names.FirstOrDefault(n => n.Equals(shown, StringComparison.CurrentCultureIgnoreCase));
+                combo.SelectionChanged += (_, _) =>
+                {
+                    if (combo.SelectedItem is not string chosen) return;
+                    if (_services.Snippets.All.FirstOrDefault(s => s.Name == chosen) is { } snippet) SnippetReference.Point(step, snippet);
+                    else { step.Args[field.Key] = chosen; step.Args.Remove(SnippetReference.UidKey); }
+                    StepChanged();
+                };
                 return combo;
             }
             case FieldType.App:
