@@ -283,12 +283,18 @@ Pendências do módulo (atualizado em 25/11/2026):
 
 ## 5. Segurança e privacidade, limites conhecidos
 - Extensões rodam com as suas permissões, sem isolamento; a proteção é a ativação explícita.
-- O backup `.apparatus` e a pasta de sincronização **não são criptografados** (podem conter ações e textos de snippets).
+- O backup `.apparatus` exportado à mão **não é criptografado**; a pasta de sincronização só é se você definir uma senha (podem conter
+  ações e textos de snippets).
 - A gravação de macros não detecta campos de senha de navegadores.
 - O histórico da área de transferência é protegido contra outras contas e discos roubados, não contra um programa rodando como você.
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Sincronização: identificadores e senha na pasta (08/12/2026, a pedido do dono; detalhes em `docs/SINCRONIZACAO.md`):** feitos.
+  **Falta:** mesclagem entre computadores (vetores de versão, exclusões, conflitos, primeiro uso, aprovação de ações recebidas, cópias de
+  segurança), Google Drive direto e WebDAV/OneDrive. **Não verificado:** escolher a pasta na tela, importar à mão um arquivo criptografado,
+  trocar a senha pela tela, editor de ações com "Inserir snippet", avisos na área de notificação, dois computadores e nuvem de verdade,
+  `Apparatus.E2E.Start --sync`. **Atenção:** uma versão anterior do Apparatus na mesma pasta substitui o arquivo criptografado por um legível.
 - **Item fixado no menu Iniciar rodava outra ação depois de importar um backup (08/12/2026, achado ao planejar a sincronização; corrigido):**
   o fixado guardava o número local da ação, e no outro computador esse número podia ser de outra (num teste, "Abrir relatorio" executava
   "Desligar o PC"). Valia para "Importar backup" e "Importar da pasta". Agora os fixados são traduzidos ao importar (`docs/FASE6.md`).
@@ -384,7 +390,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (922 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (957 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

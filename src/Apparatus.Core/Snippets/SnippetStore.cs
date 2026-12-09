@@ -50,7 +50,19 @@ public sealed class SnippetStore : IDisposable
     private void Migrate()
     {
         long version = Scalar("PRAGMA user_version;");
-        if (version >= 1) return;
+        if (version < 1) CreateSchema();
+        if (version < 2) Exec("""
+            BEGIN;
+            ALTER TABLE snippets ADD COLUMN uid TEXT NOT NULL DEFAULT '';
+            CREATE UNIQUE INDEX ux_snippets_uid ON snippets(uid) WHERE uid <> '';
+            PRAGMA user_version = 2;
+            COMMIT;
+            """);
+        // Every time, not only when upgrading: an older version of Apparatus run afterwards creates rows without one.
+        Exec("UPDATE snippets SET uid = lower(hex(randomblob(16))) WHERE uid = '';");
+    }
+
+    private void CreateSchema() =>
         Exec("""
             CREATE TABLE snippets(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,7 +95,6 @@ public sealed class SnippetStore : IDisposable
             CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
             PRAGMA user_version = 1;
             """);
-    }
 
     // ------------------------------------------------------------ validation
 
@@ -123,14 +134,15 @@ public sealed class SnippetStore : IDisposable
 
         long now = Now();
         long id;
+        string uid = ItemIdentity.ForSave(snippet.Uid, snippet.Id == 0, All.Any(s => s.Id != snippet.Id && s.Uid == snippet.Uid));
         lock (_gate)
         {
             using var cmd = _db.CreateCommand();
             if (snippet.Id == 0)
             {
                 cmd.CommandText = """
-                    INSERT INTO snippets(name, trigger_text, content, category, tags, favorite, auto_expand, mode, use_count, last_used, created, updated)
-                    VALUES($name, $trigger, $content, $category, $tags, $fav, $auto, $mode, $uses, $last, $now, $now);
+                    INSERT INTO snippets(name, trigger_text, content, category, tags, favorite, auto_expand, mode, use_count, last_used, created, updated, uid)
+                    VALUES($name, $trigger, $content, $category, $tags, $fav, $auto, $mode, $uses, $last, $now, $now, $uid);
                     SELECT last_insert_rowid();
                     """;
                 cmd.Parameters.AddWithValue("$uses", snippet.UseCount);
@@ -140,7 +152,7 @@ public sealed class SnippetStore : IDisposable
             {
                 cmd.CommandText = """
                     UPDATE snippets SET name=$name, trigger_text=$trigger, content=$content, category=$category, tags=$tags,
-                        favorite=$fav, auto_expand=$auto, mode=$mode, updated=$now WHERE id=$id;
+                        favorite=$fav, auto_expand=$auto, mode=$mode, updated=$now, uid=CASE WHEN $uid='' THEN uid ELSE $uid END WHERE id=$id;
                     SELECT $id;
                     """;
                 cmd.Parameters.AddWithValue("$id", snippet.Id);
@@ -154,6 +166,7 @@ public sealed class SnippetStore : IDisposable
             cmd.Parameters.AddWithValue("$auto", snippet.AutoExpand ? 1 : 0);
             cmd.Parameters.AddWithValue("$mode", (int)snippet.Mode);
             cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$uid", uid);
             id = Convert.ToInt64(cmd.ExecuteScalar());
         }
         Reload();
@@ -235,13 +248,15 @@ public sealed class SnippetStore : IDisposable
     public string ExportJson()
     {
         var items = All.Select(s => new PortableSnippet(s.Name, s.Trigger, s.Content, s.Category, s.Tags.ToList(),
-            s.Favorite, s.AutoExpand, s.Mode.ToString())).ToList();
+            s.Favorite, s.AutoExpand, s.Mode.ToString(), s.Uid)).ToList();
         return JsonSerializer.Serialize(new PortableFile(1, items), PortableJson);
     }
 
     public sealed record ImportResult(int Imported, int Updated, IReadOnlyList<string> Skipped);
 
-    /// <summary>Imports snippets; entries with the same name are updated, trigger conflicts are skipped and reported.</summary>
+    /// <summary>
+    /// Imports snippets; the same one (by identity, or else by name) is updated, trigger conflicts are skipped and reported.
+    /// </summary>
     public ImportResult ImportJson(string json)
     {
         PortableFile? file;
@@ -251,11 +266,16 @@ public sealed class SnippetStore : IDisposable
 
         int imported = 0, updated = 0;
         var skipped = new List<string>();
+        // Snippets the file identifies are theirs: another entry with the same name must not take them.
+        var identities = file.Snippets.Select(p => p.Uid).Where(u => !string.IsNullOrEmpty(u)).ToHashSet();
+        var claimed = All.Where(s => identities.Contains(s.Uid)).Select(s => s.Id).ToHashSet();
         foreach (var p in file.Snippets)
         {
             if (string.IsNullOrWhiteSpace(p.Name)) { skipped.Add("(sem nome)"); continue; }
-            var existing = All.FirstOrDefault(s => s.Name.Equals(p.Name.Trim(), StringComparison.CurrentCultureIgnoreCase));
+            var existing = All.FirstOrDefault(s => !string.IsNullOrEmpty(p.Uid) && s.Uid == p.Uid)
+                ?? All.FirstOrDefault(s => !claimed.Contains(s.Id) && s.Name.Equals(p.Name.Trim(), StringComparison.CurrentCultureIgnoreCase));
             var s = existing?.Clone() ?? new Snippet();
+            if (!string.IsNullOrEmpty(p.Uid)) s.Uid = p.Uid;   // from now on both computers call it the same
             s.Name = p.Name;
             s.Trigger = p.Trigger ?? "";
             s.Content = p.Content ?? "";
@@ -266,7 +286,8 @@ public sealed class SnippetStore : IDisposable
             s.Mode = Enum.TryParse<InsertMode>(p.Mode, true, out var m) ? m : InsertMode.Auto;
             try
             {
-                Save(s);
+                var saved = Save(s);
+                if (!string.IsNullOrEmpty(p.Uid)) claimed.Add(saved.Id);
                 if (existing is null) imported++; else updated++;
             }
             catch (SnippetValidationException ex)
@@ -280,7 +301,7 @@ public sealed class SnippetStore : IDisposable
     private sealed record PortableFile(int Version, List<PortableSnippet> Snippets);
 
     private sealed record PortableSnippet(string Name, string? Trigger, string? Content, string? Category,
-        List<string>? Tags, bool Favorite, bool AutoExpand, string? Mode);
+        List<string>? Tags, bool Favorite, bool AutoExpand, string? Mode, string? Uid = null);
 
     // ----------------------------------------------------------------- seed
 
@@ -312,7 +333,7 @@ public sealed class SnippetStore : IDisposable
         {
             using var cmd = _db.CreateCommand();
             cmd.CommandText = """
-                SELECT id, name, trigger_text, content, category, tags, favorite, auto_expand, mode, use_count, last_used, created, updated
+                SELECT id, name, trigger_text, content, category, tags, favorite, auto_expand, mode, use_count, last_used, created, updated, uid
                 FROM snippets ORDER BY name COLLATE NOCASE
                 """;
             using var r = cmd.ExecuteReader();
@@ -333,6 +354,7 @@ public sealed class SnippetStore : IDisposable
                     LastUsedUtc = r.IsDBNull(10) ? null : DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(10)).UtcDateTime,
                     CreatedUtc = DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(11)).UtcDateTime,
                     UpdatedUtc = DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(12)).UtcDateTime,
+                    Uid = r.GetString(13),
                 });
             }
             _cache = list;

@@ -58,7 +58,7 @@ Windows prevents an ordinary program from seeing the keys typed in elevated wind
 - Imported actions can run programs: import only what you trust.
 - Macro recording ignores Windows password fields, but does **not** detect the ones in browsers.
 - The **AI assistant** is optional and ships turned off. When on, what you type after `Tab` in the launcher is sent to the provider you chose (or to local Ollama, which never leaves the PC); the names of your actions are only sent if you allow it. The API key is encrypted with DPAPI in `assistant.keys`, outside the settings, the backup and the sync folder. The assistant only *suggests*: nothing runs until you click the card. See `docs/ASSISTENTE-IA.md`.
-- The `.apparatus` backup and the sync folder do not include clipboard history and are not encrypted.
+- The `.apparatus` backup and the sync folder do not include clipboard history. The sync folder can be **encrypted with a password of yours** (optional, off by default); a backup you export by hand is not encrypted. See `docs/SINCRONIZACAO.md` (in Portuguese).
 
 ## More
 

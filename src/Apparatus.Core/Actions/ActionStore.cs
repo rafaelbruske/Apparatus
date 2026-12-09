@@ -56,7 +56,20 @@ public sealed class ActionStore : IDisposable
 
     private void Migrate()
     {
-        if (Scalar("PRAGMA user_version;") >= 1) return;
+        long version = Scalar("PRAGMA user_version;");
+        if (version < 1) CreateSchema();
+        if (version < 2) Exec("""
+            BEGIN;
+            ALTER TABLE actions ADD COLUMN uid TEXT NOT NULL DEFAULT '';
+            CREATE UNIQUE INDEX ux_actions_uid ON actions(uid) WHERE uid <> '';
+            PRAGMA user_version = 2;
+            COMMIT;
+            """);
+        // Every time, not only when upgrading: an older version of Apparatus run afterwards creates rows without one.
+        Exec("UPDATE actions SET uid = lower(hex(randomblob(16))) WHERE uid = '';");
+    }
+
+    private void CreateSchema() =>
         Exec("""
             CREATE TABLE actions(
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -75,7 +88,6 @@ public sealed class ActionStore : IDisposable
             CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
             PRAGMA user_version = 1;
             """);
-    }
 
     // ------------------------------------------------------------ validation
 
@@ -119,14 +131,15 @@ public sealed class ActionStore : IDisposable
         string hotkey = HotkeySpec.TryParse(action.Hotkey, out var spec) ? spec.ToString() : "";
         long now = Now();
         long id;
+        string uid = ItemIdentity.ForSave(action.Uid, action.Id == 0, All.Any(a => a.Id != action.Id && a.Uid == action.Uid));
         lock (_gate)
         {
             using var cmd = _db.CreateCommand();
             if (action.Id == 0)
             {
                 cmd.CommandText = """
-                    INSERT INTO actions(name, category, hotkey, scope_mode, scope_apps, enabled, on_error, steps, run_count, last_run, created, updated)
-                    VALUES($name, $cat, $hotkey, $scope, $apps, $enabled, $onerr, $steps, $runs, $last, $now, $now);
+                    INSERT INTO actions(name, category, hotkey, scope_mode, scope_apps, enabled, on_error, steps, run_count, last_run, created, updated, uid)
+                    VALUES($name, $cat, $hotkey, $scope, $apps, $enabled, $onerr, $steps, $runs, $last, $now, $now, $uid);
                     SELECT last_insert_rowid();
                     """;
                 cmd.Parameters.AddWithValue("$runs", action.RunCount);
@@ -136,7 +149,7 @@ public sealed class ActionStore : IDisposable
             {
                 cmd.CommandText = """
                     UPDATE actions SET name=$name, category=$cat, hotkey=$hotkey, scope_mode=$scope, scope_apps=$apps,
-                        enabled=$enabled, on_error=$onerr, steps=$steps, updated=$now WHERE id=$id;
+                        enabled=$enabled, on_error=$onerr, steps=$steps, updated=$now, uid=CASE WHEN $uid='' THEN uid ELSE $uid END WHERE id=$id;
                     SELECT $id;
                     """;
                 cmd.Parameters.AddWithValue("$id", action.Id);
@@ -150,6 +163,7 @@ public sealed class ActionStore : IDisposable
             cmd.Parameters.AddWithValue("$onerr", (int)action.OnError);
             cmd.Parameters.AddWithValue("$steps", JsonSerializer.Serialize(action.Steps, StepsJson));
             cmd.Parameters.AddWithValue("$now", now);
+            cmd.Parameters.AddWithValue("$uid", uid);
             id = Convert.ToInt64(cmd.ExecuteScalar());
         }
         Reload();
@@ -201,7 +215,7 @@ public sealed class ActionStore : IDisposable
     // -------------------------------------------------------- import/export
 
     public string ExportJson() => JsonSerializer.Serialize(new PortableFile(1, All.Select(a => new PortableAction(
-        a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps.Select(s => s.Clone()).ToList(), a.Id)).ToList()), PortableJson);
+        a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps.Select(s => s.Clone()).ToList(), a.Id, a.Uid)).ToList()), PortableJson);
 
     public sealed record ImportResult(int Imported, int Updated, IReadOnlyList<string> Skipped)
     {
@@ -227,7 +241,9 @@ public sealed class ActionStore : IDisposable
         return names;
     }
 
-    /// <summary>Imports actions; same-name ones are updated. Imported hotkeys that clash are dropped (the action is kept).</summary>
+    /// <summary>
+    /// Imports actions; the same one (by identity, or else by name) is updated. Imported hotkeys that clash are dropped (the action is kept).
+    /// </summary>
     public ImportResult ImportJson(string json)
     {
         PortableFile? file;
@@ -238,10 +254,15 @@ public sealed class ActionStore : IDisposable
         int imported = 0, updated = 0;
         var skipped = new List<string>();
         var idMap = new Dictionary<long, long>();
+        // Actions the file identifies are theirs: another entry with the same name must not take them.
+        var identities = file.Actions.Select(p => p.Uid).Where(u => !string.IsNullOrEmpty(u)).ToHashSet();
+        var claimed = All.Where(a => identities.Contains(a.Uid)).Select(a => a.Id).ToHashSet();
         foreach (var p in file.Actions)
         {
-            var existing = All.FirstOrDefault(a => a.Name.Equals(p.Name?.Trim(), StringComparison.CurrentCultureIgnoreCase));
+            var existing = All.FirstOrDefault(a => !string.IsNullOrEmpty(p.Uid) && a.Uid == p.Uid)
+                ?? All.FirstOrDefault(a => !claimed.Contains(a.Id) && a.Name.Equals(p.Name?.Trim(), StringComparison.CurrentCultureIgnoreCase));
             var a = existing?.Clone() ?? new ActionDefinition();
+            if (!string.IsNullOrEmpty(p.Uid)) a.Uid = p.Uid;   // from now on both computers call it the same
             a.Name = p.Name ?? "";
             a.Category = p.Category ?? "";
             a.Hotkey = p.Hotkey ?? "";
@@ -255,6 +276,7 @@ public sealed class ActionStore : IDisposable
                 if (ValidateHotkey(a) is not null) a.Hotkey = "";   // keep the action, lose the clashing hotkey
                 var saved = Save(a);
                 if (p.LocalId > 0) idMap[p.LocalId] = saved.Id;
+                if (!string.IsNullOrEmpty(p.Uid)) claimed.Add(saved.Id);
                 if (existing is null) imported++; else updated++;
             }
             catch (ActionValidationException ex)
@@ -268,7 +290,7 @@ public sealed class ActionStore : IDisposable
     private sealed record PortableFile(int Version, List<PortableAction> Actions);
 
     private sealed record PortableAction(string? Name, string? Category, string? Hotkey, ScopeMode Scope,
-        List<string>? ScopeApps, bool Enabled, ErrorPolicy OnError, List<ActionStep>? Steps, long LocalId = 0);
+        List<string>? ScopeApps, bool Enabled, ErrorPolicy OnError, List<ActionStep>? Steps, long LocalId = 0, string? Uid = null);
 
     // ----------------------------------------------------------------- seed
 
@@ -306,7 +328,7 @@ public sealed class ActionStore : IDisposable
         {
             using var cmd = _db.CreateCommand();
             cmd.CommandText = """
-                SELECT id, name, category, hotkey, scope_mode, scope_apps, enabled, on_error, steps, run_count, last_run, created, updated
+                SELECT id, name, category, hotkey, scope_mode, scope_apps, enabled, on_error, steps, run_count, last_run, created, updated, uid
                 FROM actions ORDER BY name COLLATE NOCASE
                 """;
             using var r = cmd.ExecuteReader();
@@ -334,6 +356,7 @@ public sealed class ActionStore : IDisposable
                     LastRunUtc = r.IsDBNull(10) ? null : DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(10)).UtcDateTime,
                     CreatedUtc = DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(11)).UtcDateTime,
                     UpdatedUtc = DateTimeOffset.FromUnixTimeSeconds(r.GetInt64(12)).UtcDateTime,
+                    Uid = r.GetString(13),
                 });
             }
             _cache = list;

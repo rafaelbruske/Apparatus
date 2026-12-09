@@ -779,7 +779,7 @@
 
                     <TextBlock Text="Pasta de sincronização" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock
-                        Text="Escolha uma pasta que o OneDrive, o Dropbox ou similar já sincronize. O Apparatus grava lá o backup depois de cada alteração; no outro computador, você importa quando quiser. Um computador nunca sobrescreve alterações mais novas do outro sem você ter importado antes."
+                        Text="Escolha uma pasta que o Google Drive, o OneDrive, o Dropbox ou similar já sincronize. O Apparatus grava lá o backup depois de cada alteração; no outro computador, você importa quando quiser. Um computador nunca sobrescreve alterações mais novas do outro sem você ter importado antes."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />
@@ -791,6 +791,13 @@
                         <Button x:Name="SyncImportButton" Content="Importar da pasta…" Click="OnSyncImport" />
                     </StackPanel>
                     <TextBlock x:Name="SyncStatusText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+
+                    <TextBlock Text="Criptografia da pasta" FontWeight="SemiBold" Margin="0,8,0,0" />
+                    <TextBlock x:Name="SyncCryptoText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="SyncPasswordButton" Content="Definir senha…" Click="OnSyncPassword" />
+                        <Button x:Name="SyncPasswordOffButton" Content="Desligar criptografia" Click="OnSyncPasswordOff" />
+                    </StackPanel>
                     <InfoBar x:Name="BackupInfo" IsOpen="False" IsClosable="True" />
                 </StackPanel>
             </Border>

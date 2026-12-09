@@ -52,6 +52,9 @@ public static class AppPaths
     /// <summary>Which sync-folder file this computer has already seen (so it never overwrites a newer one from elsewhere).</summary>
     public static string SyncStateFile => Path.Combine(Local, "sync-state.json");
 
+    /// <summary>The Windows-protected password of the sync folder; existing means the folder file is written encrypted.</summary>
+    public static string SyncPasswordFile => Path.Combine(Local, "sync.key");
+
     /// <summary>The Windows-protected key that encrypts the clipboard history.</summary>
     public static string ClipboardKeyFile => Path.Combine(Local, "clipboard.key");
 

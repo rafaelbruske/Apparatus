@@ -59,7 +59,7 @@ SQLite, com exportar e importar para backup.
 
 ## 5. Fases
 
-Status: **Fase 0 concluída** ([resultados](FASE0-RESULTADOS.md)); **Fase 1 concluída** ([detalhes](FASE1.md)); **Fase 2 concluída** ([detalhes](FASE2.md)); **Fase 3 concluída** ([detalhes](FASE3.md)); **Fase 4 concluída** ([detalhes](FASE4.md), [guia de extensões](EXTENSOES.md)); **Fase 5 concluída** ([detalhes](FASE5.md)); **Fase 6 concluída, sem o AppBar** ([detalhes](FASE6.md)); **Fase 7 (uso diário) concluída, exceto janelas elevadas** ([detalhes](FASE7.md)); **assistente de IA** ([detalhes](ASSISTENTE-IA.md)) e **captura de tela** ([detalhes](CAPTURA.md)) entregues depois, fora das fases numeradas.
+Status: **Fase 0 concluída** ([resultados](FASE0-RESULTADOS.md)); **Fase 1 concluída** ([detalhes](FASE1.md)); **Fase 2 concluída** ([detalhes](FASE2.md)); **Fase 3 concluída** ([detalhes](FASE3.md)); **Fase 4 concluída** ([detalhes](FASE4.md), [guia de extensões](EXTENSOES.md)); **Fase 5 concluída** ([detalhes](FASE5.md)); **Fase 6 concluída, sem o AppBar** ([detalhes](FASE6.md)); **Fase 7 (uso diário) concluída, exceto janelas elevadas** ([detalhes](FASE7.md)); **assistente de IA** ([detalhes](ASSISTENTE-IA.md)) e **captura de tela** ([detalhes](CAPTURA.md)) entregues depois, fora das fases numeradas. **Sincronização** em evolução desde 08/12/2026: identificadores entre computadores e criptografia opcional da pasta feitos; mesclagem e Google Drive direto ainda não ([detalhes](SINCRONIZACAO.md)).
 
 | Fase | Entrega | Critério de saída |
 |---|---|---|

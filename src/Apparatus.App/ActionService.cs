@@ -212,9 +212,8 @@ public sealed class SnippetStepExecutor : IStepExecutor
             return;
         }
 
-        string name = step.Get("snippet").Trim();
-        var snippet = _services.Snippets.All.FirstOrDefault(s => s.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase))
-                      ?? throw new InvalidOperationException($"O snippet “{name}” não existe mais.");
+        var snippet = SnippetReference.Resolve(step, _services.Snippets.All)
+                      ?? throw new InvalidOperationException($"O snippet “{step.Get(SnippetReference.NameKey).Trim()}” não existe mais.");
         await expander.InsertTemplateAsync(snippet.Name, snippet.Content, snippet.Mode).ConfigureAwait(false);
         _services.Snippets.RecordUse(snippet.Id);
     }

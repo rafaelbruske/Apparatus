@@ -1,0 +1,93 @@
+# Sincronização
+
+Levar configurações, snippets, ações e menu Iniciar entre computadores. Começou na Fase 6 ([FASE6.md](FASE6.md)) como uma pasta
+com um arquivo; este documento acompanha a evolução a partir de 08/12/2026.
+
+## O que o usuário vê
+
+Configurações → Backup e sincronização.
+
+- **Pasta de sincronização:** uma pasta que o Google Drive para computador, o OneDrive, o Dropbox ou similar já sincronize. O
+  Apparatus grava `Apparatus.apparatus` lá depois de cada alteração; no outro computador, a importação é manual.
+- **Criptografia da pasta (opcional, desligada por padrão):** ao escolher uma pasta sem arquivo, o programa pergunta se você quer
+  definir uma senha, antes de gravar qualquer coisa. Depois: "Definir senha…", "Trocar senha…", "Desligar criptografia" e, num
+  computador que ainda não tem a senha, "Digitar senha…".
+- **Esquecer a senha** impede de abrir o arquivo da pasta. Os dados de cada computador continuam intactos: apague o arquivo da
+  pasta e defina outra senha.
+- **Atualize todos os computadores antes de ligar a senha.** Uma versão anterior do Apparatus não reconhece o arquivo criptografado
+  e o substitui por um legível (nada se perde nos computadores, mas a proteção some até a próxima gravação de um atualizado).
+- O backup exportado à mão **não** é criptografado. "Importar backup…" abre uma cópia criptografada do arquivo da pasta pedindo a senha.
+
+## Regras (`SyncPolicy`, `SyncFolder`)
+
+Um computador **não substitui** o arquivo da pasta quando:
+
+1. há alterações de outro computador que ele ainda não importou;
+2. o arquivo é criptografado e ele não tem a senha certa;
+3. o arquivo não pode ser lido (ainda chegando, danificado ou de uma versão mais nova).
+
+Antes de 08/12/2026, um arquivo ilegível era tratado como ausente e sobrescrito.
+
+Com a criptografia ligada, nada é gravado em claro: se a senha guardada não puder ser lida, a gravação para. Trocar a senha ou
+desligar a criptografia é recusado enquanto houver alterações não importadas. Se o arquivo da pasta aparecer sem criptografia num
+computador que a tem ligada, a tela avisa, e a janela de importação também.
+
+## Formato criptografado (`BackupCipher`)
+
+`"APPENC" | versão | derivação | iterações | sal (16) | nonce (12) | zip cifrado | selo (16)`
+
+- AES-256-GCM; chave derivada da senha com PBKDF2-SHA256, 600.000 iterações (o número vai no arquivo, para poder aumentar).
+- O cabeçalho é autenticado junto: alterar qualquer byte é percebido. Nonce novo a cada gravação.
+- Mínimo de 8 caracteres. A senha é normalizada (os mesmos acentos em qualquer teclado).
+- A senha fica em `sync.key` (pasta local), protegida pelo DPAPI do usuário do Windows. Não entra em `settings.json`, no backup
+  nem na pasta. Isso protege contra outro usuário e contra cópia dos arquivos, não contra um programa rodando como você.
+- Protege o **conteúdo**. Não esconde que o arquivo existe, seu tamanho ou a hora, não impede apagá-lo nem recolocar uma versão
+  antiga, e o serviço de nuvem pode guardar versões legíveis gravadas antes de a senha existir.
+
+## Identificadores (`Uid`)
+
+Snippets e ações ganharam um identificador igual em todos os computadores (o `id` é só do banco local).
+
+- Bancos antigos são atualizados ao abrir (coluna nova, `user_version` 2); versões anteriores continuam abrindo o banco, e o que
+  elas criarem recebe identificador na próxima abertura da versão nova.
+- A importação casa por identificador e, se não houver, por nome. Assim, renomear num computador atualiza o mesmo item no outro,
+  e duas ações de mesmo nome continuam duas. No primeiro contato, itens de mesmo nome viram um só e adotam o identificador recebido.
+- O passo "Inserir snippet" escolhido na tela guarda identificador e nome. Passos antigos (e os criados pelo assistente) têm só o
+  nome, até o snippet ser escolhido de novo.
+- Itens fixados no menu Iniciar continuam usando o número local, traduzido na importação (`PinnedActionTranslator`).
+
+## Arquitetura
+
+```
+Core    ItemIdentity.cs               o identificador de snippets e ações
+        Actions/SnippetReference.cs   como um passo acha o seu snippet
+        Backup/BackupCipher.cs        formato criptografado
+        Backup/SyncPasswordStore.cs   a senha neste computador
+        Backup/SyncFolder.cs          ler, gravar, importar, definir e remover a senha
+        Backup/SyncPolicy.cs          quando é permitido substituir o arquivo
+App     SyncService.cs                temporizadores e avisos
+        SettingsView.Backup.cs        o cartão e as janelas
+```
+
+## Verificação (08/12/2026)
+
+- **Unitários:** `ItemIdentityTests` (inclui atualizar um banco antigo), `BackupCipherTests`, `SyncFolderTests` (dois computadores
+  numa pasta temporária; a proteção da senha é simulada).
+- **Na tela, perfil isolado, por automação de interface:** definir a senha (com recusa de senhas diferentes), arquivo gravado
+  criptografado, computador sem a senha não altera o arquivo, senha errada recusada, senha certa aceita, importar o arquivo
+  criptografado, desligar. A senha de teste não apareceu no registro nem em claro no `sync.key`.
+- **Não verificado:** a escolha de pasta (e a pergunta da senha que vem depois), "Importar backup…" com arquivo criptografado,
+  "Trocar senha…", a lista de snippets no editor de ações, os avisos na área de notificação, dois computadores de verdade e uma
+  pasta real do Google Drive/OneDrive/Dropbox. `Apparatus.E2E.Start --sync` não foi rodado (exige fechar o Apparatus instalado).
+
+## O que falta
+
+Hoje continua sendo **um arquivo, importado à mão**. Em ordem:
+
+1. **Mesclagem de verdade pela pasta:** um arquivo por computador, vetores de versão, exclusões que se propagam, conflitos que
+   guardam as duas versões (inclusive gatilho e atalho repetidos), primeiro uso assistido, aprovação local de ações recebidas que
+   abrem, executam ou digitam algo, e cópias de segurança antes de aplicar. Hoje apagar algo num computador não apaga no outro.
+2. **Google Drive** direto (OAuth no navegador com PKCE, pasta própria do aplicativo), sem depender do programa do Google.
+3. **WebDAV ou OneDrive.**
+
+Chaves de API, tokens, histórico da área de transferência e ajustes que dependem do computador não sincronizam.
