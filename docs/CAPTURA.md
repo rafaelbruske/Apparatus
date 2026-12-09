@@ -12,9 +12,24 @@ planejado (veja o fim deste arquivo).
    estava sendo digitado, ele é gravado). Desmarcar a ferramenta (ou "Voltar", no modo de texto) devolve o redimensionamento e a escolha de uma área
    nova. Para escolher e para desenhar, o ponteiro é uma
    **cruz própria**, branca com contorno preto, que se destaca em qualquer fundo; mover, redimensionar e digitar usam os ponteiros do Windows.
-3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, marca-texto, texto, cor | imprimir, copiar, salvar,
+3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, marca-texto, texto, cor | imprimir, copiar, **copiar o texto**, salvar,
    desfazer, fechar. Cada botão tem uma dica com o nome e o atalho (aparece 250 ms depois de o mouse parar sobre ele).
-4. Teclas: `Ctrl+C` copia, `Ctrl+S` salva, `Ctrl+P` imprime, `Ctrl+Z` desfaz, `Esc` fecha.
+4. Teclas: `Ctrl+C` copia, `Ctrl+T` copia o texto da imagem, `Ctrl+S` salva, `Ctrl+P` imprime, `Ctrl+Z` desfaz, `Esc` fecha.
+
+### Copiar o texto da imagem (OCR)
+
+O botão com um "T" entre cantos (ou `Ctrl+T`) lê o texto da área e o **copia como texto**; a captura fecha, como no "Copiar". Se não achar texto,
+a captura **continua aberta** e uma mensagem no alto da tela diz isso (uma notificação do Windows ficaria escondida atrás desta janela).
+
+- **Como lê:** pelo motor que acompanha o Windows (`Windows.Media.Ocr`), **neste computador**: a imagem não sai do PC e não há pacote novo. Usa os idiomas
+  do perfil do usuário no Windows; cada um precisa do recurso "reconhecimento óptico de caracteres" instalado (Configurações → Hora e idioma → Idioma e
+  região). Sem nenhum, a mensagem diz onde instalar.
+- **De onde lê:** da imagem como foi capturada, **sem os desenhos** por cima (setas, marca-texto e textos inseridos não atrapalham nem entram no resultado).
+- **O texto:** as palavras que o motor acha são **postas em linhas pela posição na imagem** (`OcrText.Lines`), porque o motor às vezes corta uma linha em pedaços e devolve cada pedaço à parte (num código colorido, devolveu a primeira palavra de todas as linhas juntas e depois o resto de cada uma). Colunas bem separadas ficam separadas por tabulação. Em letra de largura fixa (código, terminal) o motor também corta a palavra no ponto e no ponto e vírgula; ali só se escreve espaço onde há um espaço de verdade. Depois, sem linhas em branco nem espaços nas pontas (`OcrText.Join`, testado). Entre dois ideogramas chineses ou
+  japoneses o motor põe um espaço que o texto não tem; ele é tirado. Uma área com algum lado abaixo de 40 pixels (o mínimo do motor) é ampliada por um
+  número inteiro de vezes antes de ler (`OcrText.UpscaleFactor`). **Letra pequena é lida duas vezes:** se as palavras achadas têm menos de 16 px de altura (código em editor, por exemplo), a área é ampliada 2 ou 3 vezes e lida de novo, e vale a segunda leitura (`OcrText.ReadAgainFactor`); numa captura de código de 13 px isso trocou "uslng" por "using" e "Col lections" por "Collections".
+- **Na janela de configurações (página "Captura de tela"):** a seção "Copiar o texto da imagem (OCR)" explica o funcionamento, lista os **idiomas com o reconhecimento instalado** neste computador (marca o que será usado e cita os idiomas da lista do Windows que não o têm), tem o botão que abre `ms-settings:regionlanguage` (Idioma e região) e o "Atualizar lista", para reler depois de instalar um idioma. Mostra também o comando `Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"` (PowerShell como administrador) porque a tela de Idioma e região do Windows 11 **não mostra o OCR** (conferido numa captura de tela de 09/12/2026). Depois do comando o Windows pede **reinicialização** (`Reboot required: yes` no `CBS.log`) e só então o idioma aparece. O motor criado a partir dos idiomas do usuário **só usa idiomas que estão em "Idiomas preferidos"**: um idioma com OCR instalado mas fora dessa lista aparece na lista do Apparatus marcado como "não é usado" (`CaptureOcr.ListLanguages`).
+- **Fora por decisão:** nenhum atalho global próprio e nenhuma opção nova (não toma tecla do sistema nem envia dados), e nenhum OCR na captura automática.
 
 ### Modo de texto
 
@@ -79,6 +94,7 @@ Por isso, **ativar a captura do Apparatus desliga a opção do Windows** “Usar
 | Flash | `Apparatus.Native/ScreenFlash.cs` | `FlashWindow`: janela branca em camadas (WS_EX_LAYERED, sem foco, transparente ao mouse) cuja opacidade o `CaptureService` reduz a cada 16 ms. |
 | Leitura da tela | `Apparatus.Native/ScreenCapture.cs` | `GdiFrameSource`: um `BitBlt` do retângulo da área virtual (pixels físicos, DPI por monitor) e `ForegroundWindowCenter` (qual monitor tem o foco). |
 | Codificação | `Apparatus.App/CaptureImage.cs` | BGRA → PNG ou JPEG (com qualidade) pelo `BitmapEncoder`. |
+| Leitura do texto | `Apparatus.App/CaptureOcr.cs`, `Apparatus.Core/Capture/OcrText.cs` | `CaptureOcr`: `OcrEngine` do Windows sobre a área (BGRA → `SoftwareBitmap`, ampliada se fina demais). `OcrText`: o fator de ampliação e a montagem do texto, puros e testados (`OcrTextTests`). |
 | Janela de seleção | `Apparatus.App/CaptureOverlayWindow.cs` | Uma janela sem borda por monitor, com a imagem congelada, seleção, anotações (XAML), as duas barras, as dicas e as ações. |
 | Serviço e sessão | `Apparatus.App/CaptureService.cs` | `CaptureService`: atalhos (ids `0xA991` e `0xA992`), ajuste do Windows, ativar/desativar, captura automática. `CaptureSession`: congela todos os monitores e abre as janelas. |
 | Configurações | `SettingsView.Capture.cs` + página `Page_capture` | Interruptor, atalhos (aceitam Print Screen sozinha), pasta, formato, qualidade, escopo, “Capturar agora”. |

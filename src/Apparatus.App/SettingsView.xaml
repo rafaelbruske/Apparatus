@@ -589,8 +589,33 @@
                 BorderThickness="1">
                 <StackPanel Spacing="6">
                     <TextBlock TextWrapping="Wrap" Text="Pressione o atalho e arraste para escolher a área da tela. Arraste pelas bordas e cantos para ajustar, ou por dentro para mover." />
-                    <TextBlock TextWrapping="Wrap" Text="Na barra ao lado da área: lápis, linha, seta, retângulo, marca-texto, texto, cor, desfazer, imprimir, copiar, salvar e fechar." />
-                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.65" Text="Teclas: Ctrl+C copia, Ctrl+S salva, Ctrl+P imprime, Ctrl+Z desfaz, Esc fecha. Com vários monitores, cada tela é congelada e a seleção fica em uma delas." />
+                    <TextBlock TextWrapping="Wrap" Text="Na barra ao lado da área: lápis, linha, seta, retângulo, marca-texto, texto, cor, desfazer, imprimir, copiar, copiar o texto da imagem, salvar e fechar." />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.65" Text="Teclas: Ctrl+C copia, Ctrl+T copia o texto da imagem, Ctrl+S salva, Ctrl+P imprime, Ctrl+Z desfaz, Esc fecha. Com vários monitores, cada tela é congelada e a seleção fica em uma delas." />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Copiar o texto da imagem (OCR)" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <Border
+                Padding="16"
+                CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+                <StackPanel Spacing="10">
+                    <TextBlock TextWrapping="Wrap" Text="Na tela da captura, escolha a área e clique no botão com um “T” entre cantos (ou use Ctrl+T). O Apparatus lê o texto da área e o copia para a área de transferência, pronto para colar; a captura fecha, como no Copiar. Se não achar texto, a captura continua aberta e um aviso aparece no alto da tela." />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Text="A leitura é feita pelo reconhecimento de texto que já vem com o Windows, aqui neste computador: a imagem não sai do PC e nada é enviado a nenhum serviço. O texto vem da imagem original, sem os desenhos que você fez por cima. Não há opção para ligar ou desligar: só acontece quando você pede." />
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Text="O Windows lê um idioma por vez: o primeiro da sua lista de idiomas do Windows que tenha o reconhecimento instalado. Letra muito pequena, de fundo complicado ou de um idioma que não está instalado sai com erros; confira o texto depois de colar." />
+
+                    <TextBlock Text="Idiomas instalados neste computador" Margin="0,6,0,0" />
+                    <TextBlock x:Name="OcrLanguagesText" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                    <TextBlock x:Name="OcrMissingText" TextWrapping="Wrap" FontSize="12" Opacity="0.75" Visibility="Collapsed" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button Content="Abrir configurações de idioma do Windows" Click="OnOpenWindowsLanguageSettings" />
+                        <Button Content="Atualizar lista" Click="OnRefreshOcrLanguages" />
+                    </StackPanel>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Opacity="0.75" Text="Para ler outro idioma: a tela de Idioma e região do Windows não mostra o reconhecimento de texto, então o caminho é o comando abaixo, no PowerShell aberto como administrador (troque en-US pelo idioma desejado). Depois, reinicie o Windows se ele pedir (o recurso só vale depois) e clique em Atualizar lista. Para o Apparatus usar o idioma, ele também precisa estar em “Idiomas preferidos” do Windows (botão Adicionar um idioma); sem isso aparece na lista, mas não é usado." />
+                    <TextBlock Text="Add-WindowsCapability -Online -Name &quot;Language.OCR~~~en-US~0.0.1.0&quot;" FontFamily="Consolas" FontSize="12" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                    <InfoBar x:Name="OcrInfo" IsOpen="False" IsClosable="False" Severity="Warning" />
                 </StackPanel>
             </Border>
 

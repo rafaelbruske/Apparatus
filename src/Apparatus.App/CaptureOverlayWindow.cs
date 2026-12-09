@@ -59,6 +59,7 @@ public sealed class CaptureOverlayWindow : Window
     private readonly RectD _bounds;               // the whole window, in DIPs
     private readonly double _scale;               // physical pixels per DIP
     private readonly int _pixelWidth, _pixelHeight;
+    private readonly byte[] _pixels;              // the picture as grabbed, without drawings (what the text is read from)
 
     private readonly CursorGrid _root = new() { Background = new SolidColorBrush(Colors.Black), IsTabStop = true };
     private readonly Grid _stage = new();
@@ -77,6 +78,9 @@ public sealed class CaptureOverlayWindow : Window
     private readonly Dictionary<AnnotationTool, ToggleButton> _toolButtons = new();
     private readonly Rectangle _colorSwatch = new() { Width = 18, Height = 18, RadiusX = 3, RadiusY = 3, Stroke = new SolidColorBrush(Colors.Gray), StrokeThickness = 1 };
     private readonly Stack<UIElement> _history = new();
+    private readonly Border _notice = new();
+    private readonly TextBlock _noticeText = new() { Foreground = new SolidColorBrush(Colors.White), FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 };
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
     private readonly Border _tip = new();
     private readonly TextBlock _tipText = new() { Foreground = new SolidColorBrush(Colors.White), FontSize = 12 };
     private readonly Dictionary<FrameworkElement, string> _tips = new();
@@ -123,6 +127,7 @@ public sealed class CaptureOverlayWindow : Window
         _scale = monitor.Scale;
         _pixelWidth = frame.Width;
         _pixelHeight = frame.Height;
+        _pixels = frame.Bgra;
         _bounds = new RectD(0, 0, frame.Width / _scale, frame.Height / _scale);
         _color = ParseColor(colorHex);
         _root.Crosshair = CaptureCursor.TryCreate(_scale);
@@ -237,6 +242,17 @@ public sealed class CaptureOverlayWindow : Window
         _tip.IsHitTestVisible = false;
         _chrome.Children.Add(_tip);
 
+        // A message for the user inside the capture: a notification would be hidden by this full-screen window.
+        _notice.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xF2, 0x2B, 0x2B, 0x2B));
+        _notice.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x55, 0x55, 0x55));
+        _notice.BorderThickness = new Thickness(1);
+        _notice.CornerRadius = new CornerRadius(8);
+        _notice.Padding = new Thickness(14, 10, 14, 10);
+        _notice.Child = _noticeText;
+        _notice.Visibility = Visibility.Collapsed;
+        _notice.IsHitTestVisible = false;
+        _chrome.Children.Add(_notice);
+
         _root.Children.Add(_stage);
         _root.Children.Add(_chrome);
         _root.PointerPressed += OnPointerPressed;
@@ -270,6 +286,8 @@ public sealed class CaptureOverlayWindow : Window
         bar.Children.Add(Separator());
         bar.Children.Add(PlainButton("", "Imprimir (Ctrl+P)", async (_, _) => await RunAsync(PrintAsync)));
         bar.Children.Add(PlainButton("", "Copiar (Ctrl+C)", async (_, _) => await RunAsync(CopyAsync)));
+        bar.Children.Add(IconButton(IconPath("M3,7 L3,3 L7,3 M13,3 L17,3 L17,7 M17,13 L17,17 L13,17 M7,17 L3,17 L3,13 M7,8 L13,8 M10,8 L10,14", filled: false),
+            "Copiar o texto da imagem (Ctrl+T)", async (_, _) => await RunAsync(CopyTextAsync)));
         bar.Children.Add(PlainButton("", "Salvar (Ctrl+S)", async (_, _) => await RunAsync(SaveAsync)));
         bar.Children.Add(PlainButton("", "Desfazer (Ctrl+Z)", (_, _) => Undo()));
         bar.Children.Add(PlainButton("", "Fechar (Esc)", (_, _) => _session.Close()));
@@ -467,11 +485,14 @@ public sealed class CaptureOverlayWindow : Window
         bar.Children.Add(button);
     }
 
-    private Button PlainButton(string glyph, string tip, RoutedEventHandler click)
+    private Button PlainButton(string glyph, string tip, RoutedEventHandler click) =>
+        IconButton(new FontIcon { Glyph = glyph, FontSize = 16 }, tip, click);
+
+    private Button IconButton(UIElement icon, string tip, RoutedEventHandler click)
     {
         var button = new Button
         {
-            Content = new FontIcon { Glyph = glyph, FontSize = 16 }, Width = 36, Height = 36, Padding = new Thickness(0),
+            Content = icon, Width = 36, Height = 36, Padding = new Thickness(0),
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
         };
         SetTip(button, tip);
@@ -943,6 +964,7 @@ public sealed class CaptureOverlayWindow : Window
         }
         else if (ctrl && e.Key == VirtualKey.Z) { e.Handled = true; Undo(); }
         else if (ctrl && e.Key == VirtualKey.C && _textBox is null) { e.Handled = true; await RunAsync(CopyAsync); }
+        else if (ctrl && e.Key == VirtualKey.T && _textBox is null) { e.Handled = true; await RunAsync(CopyTextAsync); }
         else if (ctrl && e.Key == VirtualKey.S) { e.Handled = true; await RunAsync(SaveAsync); }
         else if (ctrl && e.Key == VirtualKey.P) { e.Handled = true; await RunAsync(PrintAsync); }
     }
@@ -977,8 +999,12 @@ public sealed class CaptureOverlayWindow : Window
         CommitText();
         var bitmap = new RenderTargetBitmap();
         await bitmap.RenderAsync(_stage, _pixelWidth, _pixelHeight);
-        byte[] all = (await bitmap.GetPixelsAsync()).ToArray();
+        return CropSelection((await bitmap.GetPixelsAsync()).ToArray());
+    }
 
+    /// <summary>The selected part of a picture of the whole monitor (<paramref name="all"/>, BGRA, at the screen's resolution).</summary>
+    private Rendered CropSelection(byte[] all)
+    {
         int x = Math.Clamp((int)Math.Round(_selection.X * _scale), 0, _pixelWidth - 1);
         int y = Math.Clamp((int)Math.Round(_selection.Y * _scale), 0, _pixelHeight - 1);
         int w = Math.Clamp((int)Math.Round(_selection.Width * _scale), 1, _pixelWidth - x);
@@ -1004,6 +1030,56 @@ public sealed class CaptureOverlayWindow : Window
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
         await ClipboardWriter.CopyAsync(package);
         return true;
+    }
+
+    /// <summary>
+    /// Copies the text found in the selected area. It is read from the picture as it was grabbed, so drawings and highlights on top
+    /// do not disturb it. When nothing is found the capture stays open and says why.
+    /// </summary>
+    private async Task<bool> CopyTextAsync()
+    {
+        CommitText();   // a text box left open would hold the keyboard
+        var area = CropSelection(_pixels);
+        ShowNotice("Lendo o texto…", autoHide: false);
+        var outcome = await CaptureOcr.RecognizeAsync(area.Bgra, area.Width, area.Height);
+        if (!outcome.Found)
+        {
+            ShowNotice(outcome.Message, autoHide: true);
+            return false;
+        }
+        HideNotice();
+        await ClipboardWriter.CopyTextAsync(outcome.Text);
+        return true;
+    }
+
+    /// <summary>A message over the top of the screen, for the things the capture has to tell while it is open.</summary>
+    private void ShowNotice(string text, bool autoHide)
+    {
+        _noticeTimer?.Stop();
+        _noticeText.Text = text;
+        _notice.Visibility = Visibility.Visible;   // a collapsed element measures as zero
+        _notice.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        Canvas.SetLeft(_notice, Math.Max(4, (_bounds.Width - _notice.DesiredSize.Width) / 2));
+        Canvas.SetTop(_notice, 28);
+        if (!autoHide) return;
+
+        _noticeTimer ??= CreateNoticeTimer();
+        _noticeTimer.Start();
+    }
+
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer CreateNoticeTimer()
+    {
+        var timer = DispatcherQueue.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(4);
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) => HideNotice();
+        return timer;
+    }
+
+    private void HideNotice()
+    {
+        _noticeTimer?.Stop();
+        _notice.Visibility = Visibility.Collapsed;
     }
 
     /// <summary>Shows "saved" only when the user asked for notifications (off by default).</summary>

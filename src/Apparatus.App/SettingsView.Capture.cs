@@ -1,3 +1,4 @@
+using Apparatus.Core;
 using Apparatus.Core.Capture;
 using Apparatus.Core.Input;
 using Microsoft.UI.Xaml;
@@ -37,6 +38,7 @@ public sealed partial class SettingsView
         CaptureNowButton.IsEnabled = s.CaptureEnabled;
         RefreshCaptureFolder();
         RefreshCaptureWindowsStatus();
+        RefreshOcrLanguages();
 
         if (!_captureKeyUpHooked)
         {
@@ -96,6 +98,50 @@ public sealed partial class SettingsView
     {
         // The settings live inside the launcher window: it must be out of the way before the screen is read.
         ((App)Application.Current).CaptureFromSettings();
+    }
+
+    // ------------------------------------------------------------ text recognition (OCR)
+
+    private void RefreshOcrLanguages()
+    {
+        var languages = CaptureOcr.ListLanguages();
+        OcrInfo.IsOpen = false;
+        if (languages.Error.Length > 0)
+        {
+            OcrLanguagesText.Text = "Não foi possível consultar os idiomas.";
+            OcrInfo.Message = "O reconhecimento de texto do Windows não respondeu: " + languages.Error;
+            OcrInfo.IsOpen = true;
+        }
+        else if (languages.Installed.Count == 0)
+        {
+            OcrLanguagesText.Text = "Nenhum. Sem um idioma instalado, “copiar o texto da imagem” não funciona.";
+            OcrInfo.Message = "Instale o reconhecimento de texto de pelo menos um idioma (veja abaixo).";
+            OcrInfo.IsOpen = true;
+        }
+        else
+        {
+            OcrLanguagesText.Text = string.Join(Environment.NewLine, languages.Installed.Select(name =>
+                languages.InUse is not null && string.Equals(name, languages.InUse, StringComparison.CurrentCultureIgnoreCase)
+                    ? name + " (o que será usado)"
+                    : languages.NotInProfile.Contains(name) ? name + " (instalado, mas fora da sua lista de idiomas do Windows: não é usado)" : name));
+        }
+
+        bool missing = languages.MissingFromProfile.Count > 0 && languages.Error.Length == 0;
+        OcrMissingText.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
+        if (missing)
+            OcrMissingText.Text = "Idiomas da sua lista do Windows sem o reconhecimento de texto: " + string.Join(", ", languages.MissingFromProfile) + ".";
+    }
+
+    private void OnRefreshOcrLanguages(object sender, RoutedEventArgs e) => RefreshOcrLanguages();
+
+    private async void OnOpenWindowsLanguageSettings(object sender, RoutedEventArgs e)
+    {
+        bool opened = false;
+        try { opened = await Launcher.LaunchUriAsync(new Uri("ms-settings:regionlanguage")); }
+        catch (Exception ex) { AppLog.Error("Opening the Windows language settings failed", ex); }
+        if (opened) return;
+        OcrInfo.Message = "Não foi possível abrir as configurações. Abra Configurações → Hora e idioma → Idioma e região.";
+        OcrInfo.IsOpen = true;
     }
 
     // ----------------------------------------------------------- saving
