@@ -312,17 +312,20 @@ public sealed class CaptureSession
 
         // Grab everything first, so the windows that appear next are not in the pictures.
         var frames = monitors.Select(m => (Monitor: m, Frame: source.Grab(new MonitorTarget(m.Index)))).ToList();
+        var screenWindows = ScreenWindows.List();   // where they are in those pictures
 
         var (cx, cy) = WindowHelpers.CursorPosition();
         var under = monitors.FirstOrDefault(m => m.Bounds.Contains(cx, cy)) ?? monitors[0];
         string color = services.Settings.Current.CaptureColor;
         foreach (var (monitor, frame) in frames)
         {
-            var window = new CaptureOverlayWindow(session, monitor, frame, color);
+            var window = new CaptureOverlayWindow(session, monitor, frame, screenWindows, color);
             session._windows.Add(window);
             window.ShowOverMonitor(activate: monitor.Index == under.Index);
         }
-        session._windows.First(w => w.Monitor.Index == under.Index).FocusMe();
+        var first = session._windows.First(w => w.Monitor.Index == under.Index);
+        first.FocusMe();
+        first.OfferWindowAtScreen(cx, cy);
         return session;
     }
 
@@ -331,6 +334,18 @@ public sealed class CaptureSession
     {
         foreach (var w in _windows.Where(w => !ReferenceEquals(w, owner))) w.ClearSelection();
     }
+
+    /// <summary>
+    /// The mouse is on this monitor, so the others stop highlighting a window. Their own "pointer left" event does not come when
+    /// the mouse goes straight from one full-screen window to the next.
+    /// </summary>
+    public void PointerOn(CaptureOverlayWindow owner)
+    {
+        foreach (var w in _windows.Where(w => !ReferenceEquals(w, owner))) w.ForgetOffer();
+    }
+
+    /// <summary>An area has been chosen on one of the monitors.</summary>
+    public bool HasSelection => _windows.Any(w => w.HasSelection);
 
     /// <summary>The window being drawn on, or null when no annotation tool is in use.</summary>
     public CaptureOverlayWindow? AnnotatingWindow => _windows.FirstOrDefault(w => w.IsAnnotating);

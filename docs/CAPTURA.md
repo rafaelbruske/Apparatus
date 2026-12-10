@@ -7,7 +7,10 @@ planejado (veja o fim deste arquivo).
 ## Como funciona para o usuário
 
 1. O atalho (padrão **Print Screen**) congela cada monitor e escurece a imagem.
-2. Arrastar escolhe a área. Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. **Com uma ferramenta de anotação escolhida, a área
+2. Antes de escolher a área, **a janela sob o mouse aparece destacada** (clara, com contorno azul e o tamanho): **um clique a seleciona
+   inteira**. A barra de tarefas também vale, e um clique na área de trabalho seleciona o monitor todo. Pega o que está na tela: se algo cobre
+   parte da janela, sai junto; de uma janela que passa para outro monitor, só a parte deste.
+   Arrastar escolhe uma área livre. Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. **Com uma ferramenta de anotação escolhida, a área
    fica fixa:** os quadradinhos somem, dá para desenhar rente à borda e um clique fora da área, neste monitor ou no outro, não faz nada (se um texto
    estava sendo digitado, ele é gravado). Desmarcar a ferramenta (ou "Voltar", no modo de texto) devolve o redimensionamento e a escolha de uma área
    nova. Para escolher e para desenhar, o ponteiro é uma
@@ -92,6 +95,7 @@ Por isso, **ativar a captura do Apparatus desliga a opção do Windows** “Usar
 | Modelo e geometria | `Apparatus.Core/Capture/CaptureModel.cs` | `RectD` (com `Union`), `CaptureTarget` (`RegionTarget`, `MonitorTarget`, `WindowTarget`), `CapturedFrame`, `IFrameSource`, `SelectionGeometry` (acerto de alças, mover/redimensionar, posição da barra), `ArrowGeometry`, `CaptureImageFormats`, `CaptureNaming`, `KnownCaptureTools`. Tudo puro e testado (`CaptureTests`). |
 | Ponteiro | `Apparatus.Core/Capture/Crosshair.cs`, `Apparatus.Native/Pointers.cs`, `Apparatus.App/CaptureCursor.cs` | O desenho e o tamanho da cruz (testados, `CrosshairTests`), o cursor do Windows criado a partir dele e a entrega ao WinUI. |
 | Flash | `Apparatus.Native/ScreenFlash.cs` | `FlashWindow`: janela branca em camadas (WS_EX_LAYERED, sem foco, transparente ao mouse) cuja opacidade o `CaptureService` reduz a cada 16 ms. |
+| Janela sob o mouse | `Apparatus.Core/Capture/WindowPick.cs`, `Apparatus.Native/ScreenWindows.cs` | `ScreenWindows.List`: as janelas visíveis, da frente para trás, anotadas junto com a foto da tela. `WindowPick.Under`: qual está sob o ponto, ignorando as invisíveis e as que o mouse atravessa (overlays de placa de vídeo), e o pedaço dela neste monitor (testado, `WindowPickTests`). |
 | Leitura da tela | `Apparatus.Native/ScreenCapture.cs` | `GdiFrameSource`: um `BitBlt` do retângulo da área virtual (pixels físicos, DPI por monitor) e `ForegroundWindowCenter` (qual monitor tem o foco). |
 | Codificação | `Apparatus.App/CaptureImage.cs` | BGRA → PNG ou JPEG (com qualidade) pelo `BitmapEncoder`. |
 | Leitura do texto | `Apparatus.App/CaptureOcr.cs`, `Apparatus.Core/Capture/OcrText.cs` | `CaptureOcr`: `OcrEngine` do Windows sobre a área (BGRA → `SoftwareBitmap`, ampliada se fina demais). `OcrText`: o fator de ampliação e a montagem do texto, puros e testados (`OcrTextTests`). |
@@ -141,7 +145,7 @@ O que já está no lugar:
   (já usado na gravação de teclado) serve de indicador “gravando”.
 - Codificação: `Windows.Media.Transcoding`/`MediaStreamSource` com H.264 em MP4, sem dependências novas.
 
-Fora de propósito por ora: seleção de janela por clique no overlay (hoje só região), áudio e envio para a nuvem.
+Fora de propósito por ora: áudio e envio para a nuvem.
 
 ## Testes e verificação
 
