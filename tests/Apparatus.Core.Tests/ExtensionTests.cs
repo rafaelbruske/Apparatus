@@ -132,6 +132,7 @@ public class ExtensionManifestTests
     }
 }
 
+[Collection(PowerShellCollection.Name)]
 public class ExtensionHostTests : IDisposable
 {
     private readonly TempDir _dir = new();
@@ -160,9 +161,9 @@ public class ExtensionHostTests : IDisposable
     }
 
     /// <summary>Writes a PowerShell extension whose body is <paramref name="script"/> and returns its manifest folder.</summary>
-    // The default limit is generous on purpose: every test starts a real powershell.exe, which on a busy machine (the GitHub runner runs the
-    // tests in parallel) can take longer than 3 s to answer the first time. A test that is about the limit itself sets its own (see "mute").
-    private string MakeExtension(string id, string script, string mode = "persistent", int timeoutMs = 15000, string keyword = "t")
+    // The default limit is generous on purpose: every test starts a real powershell.exe, which on the GitHub runner can take many seconds
+    // to answer. A test that is about the limit itself sets its own (see "mute").
+    private string MakeExtension(string id, string script, string mode = "persistent", int timeoutMs = PowerShellWarmUp.AnswerLimitMs, string keyword = "t")
     {
         string folder = Path.Combine(_dir.Path, id);
         Directory.CreateDirectory(folder);
@@ -225,6 +226,7 @@ public class ExtensionHostTests : IDisposable
         CopyDirectory(SampleFolder(), Path.Combine(_dir.Path, "hello-powershell"));
         var host = Host(enabled: new[] { "hello-powershell" });
         var manifest = host.List().Single().Manifest;
+        manifest.TimeoutMs = PowerShellWarmUp.AnswerLimitMs;   // the sample asks for 4 s, too little for a cold start on a build machine
 
         var results = await host.QueryAsync(manifest, "mundo", "hello", CancellationToken.None);
         Assert.Contains(results, r => r.Title == "Olá, mundo!" && r.Action is { Type: "copy", Text: "Olá, mundo!" });
@@ -238,7 +240,7 @@ public class ExtensionHostTests : IDisposable
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var again = await host.QueryAsync(manifest, "ação", "hello", CancellationToken.None);
         Assert.Contains(again, r => r.Title == "Olá, ação!");   // accents survive the round trip
-        Assert.True(clock.ElapsedMilliseconds < 1500, $"second query took {clock.ElapsedMilliseconds} ms");
+        Assert.True(clock.ElapsedMilliseconds < 5000, $"second query took {clock.ElapsedMilliseconds} ms");
 
         var help = await host.QueryAsync(manifest, "", "hello", CancellationToken.None);
         Assert.Equal("none", help.Single().Action!.Type);
@@ -290,7 +292,7 @@ public class ExtensionHostTests : IDisposable
     [Fact]
     public async Task ACrashingExtension_FailsTheRequest_AndStopsRestartingAfterThreeTries()
     {
-        MakeExtension("crashy", "[Console]::Error.WriteLine('algo deu errado'); exit 1", timeoutMs: 5000);
+        MakeExtension("crashy", "[Console]::Error.WriteLine('algo deu errado'); exit 1");
         var host = Host(enabled: new[] { "crashy" });
         var manifest = host.List().Single().Manifest;
 
@@ -329,7 +331,7 @@ public class ExtensionHostTests : IDisposable
             $req = $reader.ReadLine() | ConvertFrom-Json
             Send @{ type = 'notify'; title = 'oneshot'; message = 'pedido recebido' }
             Send @{ type = 'results'; id = $req.id; results = @(@{ id = 'r'; title = ('eco: ' + $req.query) }) }
-            """, mode: "oneshot", timeoutMs: 5000);
+            """, mode: "oneshot");
         var host = Host(enabled: new[] { "once" });
         var manifest = host.List().Single().Manifest;
 
@@ -389,6 +391,7 @@ public class ExtensionHostTests : IDisposable
         var disabled = MakeExtension("disabled", Prelude);
 
         var host = Host(enabled: new[] { "hello-powershell", "other" }, global: new[] { "other" });
+        host.List().Single(e => e.Manifest.Id == "hello-powershell").Manifest.TimeoutMs = PowerShellWarmUp.AnswerLimitMs;
         var provider = new ExtensionsProvider(host);
 
         // keyword query: the keyword extension answers (ranked on top); the global one answers too

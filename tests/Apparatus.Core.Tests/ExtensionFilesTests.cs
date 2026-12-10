@@ -7,6 +7,7 @@ using Apparatus.Core.Extensions;
 
 namespace Apparatus.Core.Tests;
 
+[Collection(PowerShellCollection.Name)]
 public sealed class ExtensionFilesTests : IDisposable
 {
     private readonly TempDir _dir = new();
@@ -353,7 +354,7 @@ public sealed class ExtensionFilesTests : IDisposable
         }
         var manifest = _host.List().Single(e => e.Manifest.Id == id).Manifest;
         // The first answer waits for PowerShell to start, which can be slow on a busy build machine.
-        manifest.TimeoutMs = 15000;
+        manifest.TimeoutMs = PowerShellWarmUp.AnswerLimitMs;
         return await _host.QueryAsync(manifest, query, manifest.Keyword, CancellationToken.None);
     }
 }
