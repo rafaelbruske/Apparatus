@@ -25,13 +25,24 @@ public sealed class ActionsProvider : ISearchProvider
         foreach (var a in _store.All)
         {
             if (!a.Enabled) continue;
-            int best = FuzzyMatcher.Score(a.Name, context.Fuzzy);
-            int meta = FuzzyMatcher.Score(a.Category, context.Fuzzy);
-            if (meta != FuzzyMatcher.NoMatch) best = Math.Max(best, meta - 30);
+            int best = Match(a, context.Fuzzy);
             if (best == FuzzyMatcher.NoMatch) continue;
             results.Add(ToResult(a, best + KindBonus, _appName));
         }
         return Task.FromResult<IReadOnlyList<SearchResult>>(results);
+    }
+
+    /// <summary>
+    /// How well an action matches what was typed, by its name or (counting a little less) its category;
+    /// <see cref="FuzzyMatcher.NoMatch"/> when neither does.
+    /// </summary>
+    public static int Match(ActionDefinition a, FuzzyQuery query)
+    {
+        int best = FuzzyMatcher.Score(a.Name, query);
+        int category = FuzzyMatcher.Score(a.Category, query);
+        // NoMatch is int.MinValue: taking 30 off it wraps around to a huge score, and then everything matches.
+        if (category != FuzzyMatcher.NoMatch) best = Math.Max(best, category - 30);
+        return best;
     }
 
     public static SearchResult ToResult(ActionDefinition a, double score = 0, Func<string, string?>? appName = null)

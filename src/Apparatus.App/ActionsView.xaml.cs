@@ -237,7 +237,7 @@ public sealed partial class ActionsView : UserControl
 
         List<ActionDefinition> shown = query.IsEmpty
             ? source.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
-            : source.Select(a => (a, score: Math.Max(FuzzyMatcher.Score(a.Name, query), FuzzyMatcher.Score(a.Category, query) - 30)))
+            : source.Select(a => (a, score: ActionsProvider.Match(a, query)))
                     .Where(x => x.score != FuzzyMatcher.NoMatch)
                     .OrderByDescending(x => x.score).Select(x => x.a).ToList();
 

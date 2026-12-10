@@ -298,6 +298,10 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **A busca da tela de ações mostrava sempre tudo (10/12/2026, relatado pelo dono; corrigido):** a tela tirava 30 da pontuação da
+  categoria mesmo quando ela não combinava; como "não combina" vale `int.MinValue`, a conta dava a volta e virava uma pontuação enorme.
+  Agora a tela e o launcher usam a mesma conta (`ActionsProvider.Match`). **Verificado:** testes (`ActionSearchTests`) e, na tela, busca
+  por nome, por categoria, sem resultado e campo limpo.
 - **O app fechava sozinho no editor de ações (10/12/2026, duas vezes no mesmo dia; contornado):** violação de acesso em
   `Microsoft.UI.Xaml.dll+0x49f57` (Windows App SDK 2.7.0), sem nada no log do app. O despejo, com os símbolos da Microsoft, mostrou:
   o mouse entra num item de lista, `CListViewBaseItemChrome::SetSelectionIndicatorBackground` pinta a barra do item selecionado, e a
