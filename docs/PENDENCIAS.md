@@ -313,9 +313,15 @@ Pendências do módulo (atualizado em 25/11/2026):
   barra não existe. É um defeito do WinUI (microsoft-ui-xaml issue 10756, corrigido no PR 12402 em 29/10/2026; não sabemos em qual
   versão do SDK sai). **Contorno:** `ListViewItemSelectionIndicatorVisualEnabled = False` em `App.xaml`, para todas as listas; some a
   barrinha azul à esquerda do item selecionado e fica o fundo destacado. **Verificado:** no binário, com ela desligada o trecho que
-  quebra é pulado. **Não reproduzido** de propósito, então falta o uso confirmar. **Para depois:** ao atualizar o Windows App SDK,
-  conferir se a correção veio e tirar o contorno. Para guardar despejos de outra queda: `DumpType` 1 em
+  quebra é pulado. **Não reproduzido** de propósito, então falta o uso confirmar. Para guardar despejos de outra queda: `DumpType` 1 em
   `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Apparatus.exe` (já ligado no PC do dono).
+  - **Olhar no futuro (anotado em 10/12/2026):** o dono achou um resumo de busca dizendo que a correção saiu no Windows App SDK
+    2.7.0 (17/11/2026) e está na 2.7.2 (08/12/2026). **Quanto à 2.7.0, não confere:** as quedas aconteceram com ela. **Nem à 2.7.2:** as
+    [notas de versão](https://learn.microsoft.com/en-us/windows/apps/windows-app-sdk/release-notes/windows-app-sdk-2-0), lidas em
+    10/12/2026, só trazem nela uma atualização do Windows ML, e nenhuma versão de 2.6.4 a 2.7.2 cita este defeito. Decisão do
+    dono: manter o contorno por enquanto. Antes de tirá-lo, confirmar nas notas que a versão em uso tem a correção
+    ([issue](https://github.com/microsoft/microsoft-ui-xaml/issues/10756),
+    [PR da correção](https://github.com/microsoft/microsoft-ui-xaml/pull/12402)).
 - **Volume por atalho não mostrava o indicador do Windows (10/12/2026, relatado pelo dono; corrigido):** o app mudava o volume
   pela API de áudio, e o Windows só mostra o indicador para as teclas de volume (o AutoHotkey fazia `Send {Volume_Up}`). Agora
   `AudioControl` aperta a tecla de volume (ou a de mudo), espera o Windows tratá-la e grava o valor exato. **Verificado** neste PC
