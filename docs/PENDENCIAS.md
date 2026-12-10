@@ -298,6 +298,9 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Abrir um aplicativo num monitor e posição (10/12/2026, a pedido do dono; feito):** detalhes em `docs/FASE3.md`. **Não resolvido:** um programa
+  que já está aberto e não vem para a frente nem tem o nome do alvo (um app da Loja já aberto e em primeiro plano, por exemplo) não é
+  encontrado, e o passo falha; a numeração dos monitores pode não ser a mesma das Configurações do Windows.
 - **A busca da tela de ações mostrava sempre tudo (10/12/2026, relatado pelo dono; corrigido):** a tela tirava 30 da pontuação da
   categoria mesmo quando ela não combinava; como "não combina" vale `int.MinValue`, a conta dava a volta e virava uma pontuação enorme.
   Agora a tela e o launcher usam a mesma conta (`ActionsProvider.Match`). **Verificado:** testes (`ActionSearchTests`) e, na tela, busca

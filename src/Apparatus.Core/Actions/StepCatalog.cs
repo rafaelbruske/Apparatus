@@ -46,6 +46,17 @@ public static class StepCatalog
         ("next-monitor", "Mover para o próximo monitor"),
     };
 
+    private static readonly (string, string)[] OpenOnMonitors =
+    {
+        ("", "Onde o aplicativo abrir"), ("1", "Monitor 1 (principal)"), ("2", "Monitor 2"), ("3", "Monitor 3"), ("4", "Monitor 4"),
+    };
+
+    private static readonly (string, string)[] OpenInPositions =
+    {
+        ("", "Como o aplicativo abrir"), ("maximize", "Maximizada"), ("left-half", "Metade esquerda"), ("right-half", "Metade direita"),
+        ("top-half", "Metade superior"), ("bottom-half", "Metade inferior"), ("center", "Centralizada"),
+    };
+
     private static readonly (string, string)[] VolumeModes =
         { ("up", "Aumentar"), ("down", "Diminuir"), ("mute", "Silenciar (liga/desliga)"), ("set", "Definir em %") };
 
@@ -68,6 +79,10 @@ public static class StepCatalog
         {
             new("target", "Aplicativo ou arquivo", FieldType.App, Hint: "Digite o nome do aplicativo ou informe o caminho", Required: true),
             new("args", "Argumentos (opcional)", FieldType.Text),
+            new(WindowPlacement.MonitorKey, "Monitor", FieldType.Choice, "", OpenOnMonitors,
+                Hint: "O 1 é o monitor principal; os outros são contados da esquerda para a direita."),
+            new(WindowPlacement.PositionKey, "Posição da janela", FieldType.Choice, "", OpenInPositions,
+                Hint: "Com monitor ou posição, a ação espera a janela aparecer antes de seguir. Não funciona com “Executar como administrador”."),
             new("admin", "Executar como administrador", FieldType.Bool, "false"),
         }),
         new(StepKind.OpenUrl, "Abrir site", "Abre um endereço no navegador padrão.", "", new StepField[]
@@ -159,7 +174,7 @@ public static class StepCatalog
     {
         string text = step.Kind switch
         {
-            StepKind.OpenApp => "Abrir " + AppLabel(step, appName) + (step.Get("args").Length > 0 ? " " + step.Get("args") : ""),
+            StepKind.OpenApp => "Abrir " + AppLabel(step, appName) + (step.Get("args").Length > 0 ? " " + step.Get("args") : "") + PlacementText(step),
             StepKind.OpenUrl => "Abrir " + step.Get("url"),
             StepKind.OpenPath => "Abrir " + Shorten(step.Get("path")),
             StepKind.RunCommand => "Comando: " + FirstLine(step.Get("command")),
@@ -187,6 +202,17 @@ public static class StepCatalog
         ConditionKind.WindowTitleNotContains => $"o título não contiver “{c.Value}”",
         _ => "",
     };
+
+    // " (monitor 2, metade esquerda)", or nothing when the application opens wherever it likes.
+    private static string PlacementText(ActionStep step)
+    {
+        var placement = WindowPlacement.Of(step);
+        var parts = new List<string>();
+        if (placement.Monitor > 0) parts.Add($"monitor {placement.Monitor}");
+        if (placement.Position.Length > 0)
+            parts.Add(ChoiceLabel(StepKind.OpenApp, WindowPlacement.PositionKey, placement.Position).ToLowerInvariant());
+        return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
+    }
 
     private static string VolumeText(ActionStep s) => s.Get("mode") switch
     {

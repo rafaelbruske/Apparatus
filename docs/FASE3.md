@@ -22,7 +22,7 @@ sonda dos controles nativos (volume, brilho e janelas) na máquina de desenvolvi
 
   | Passo | O que faz |
   |---|---|
-  | Abrir aplicativo | programa, argumentos, opcionalmente como administrador |
+  | Abrir aplicativo | programa, argumentos, em que monitor e posição abrir, opcionalmente como administrador |
   | Abrir site / Abrir arquivo ou pasta | no navegador padrão / no programa associado |
   | Executar comando / PowerShell | oculto ou visível, esperando ou não terminar (limite de 5 min) |
   | Enviar teclas | `Ctrl+Shift+T`, ou em sequência: `Ctrl+L Ctrl+V Enter` |
@@ -40,6 +40,14 @@ sonda dos controles nativos (volume, brilho e janelas) na máquina de desenvolvi
   passo salvo sem ele, o nome é descoberto só para exibir, sem alterar a ação). A
   caixa continua aceitando um caminho, um nome que o Windows resolve (`calc.exe`) ou qualquer outro alvo, sem sugestões, e o botão **Arquivo…** funciona como
   antes. A lógica está em `AppSuggestions` (Core, com testes).
+- **Monitor e posição ao abrir** (desde 10/12/2026): o passo "Abrir aplicativo" pode escolher o **Monitor** (o 1 é o principal; os outros vêm da
+  esquerda para a direita) e a **Posição** (maximizada, metades, centralizada). Em branco, o app abre onde quiser, como antes. Com um dos dois
+  preenchido, o passo só termina depois de posicionar a janela, então os passos seguintes não precisam de "Aguardar" para isso. O Windows não
+  diz qual é a janela do programa aberto, então ela é deduzida (`LaunchedWindow`, no Core, com testes): uma janela nova do próprio processo; senão,
+  uma nova que ganhou o foco (apps da Loja, atualizadores); depois de 2,5 s sem janela nova, a que já estava aberta. Telas de abertura de
+  tamanho fixo são ignoradas, e a posição é aplicada duas vezes porque alguns programas restauram a última posição depois de aparecer. Se a
+  janela não surgir em 20 s, o passo falha com aviso. Um monitor que não está conectado é ignorado (a janela fica onde abriu, com a posição
+  escolhida). Não funciona com "Executar como administrador".
 - **Ícone no passo:** o item "Abrir aplicativo" da lista de passos mostra o ícone do que vai abrir (app instalado, arquivo informado pelo caminho completo ou
   programa escrito só pelo nome, como `notepad.exe`, achado nas pastas do Windows e do `PATH`); sem ícone, fica o desenho padrão do passo. Enquanto se digita, a
   busca espera uma pausa de 0,4 s. Quem decide é `StepIcons` (Core, com testes).
