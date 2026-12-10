@@ -298,6 +298,15 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **O app fechava sozinho no editor de ações (10/12/2026, duas vezes no mesmo dia; contornado):** violação de acesso em
+  `Microsoft.UI.Xaml.dll+0x49f57` (Windows App SDK 2.7.0), sem nada no log do app. O despejo, com os símbolos da Microsoft, mostrou:
+  o mouse entra num item de lista, `CListViewBaseItemChrome::SetSelectionIndicatorBackground` pinta a barra do item selecionado, e a
+  barra não existe. É um defeito do WinUI (microsoft-ui-xaml issue 10756, corrigido no PR 12402 em 29/10/2026; não sabemos em qual
+  versão do SDK sai). **Contorno:** `ListViewItemSelectionIndicatorVisualEnabled = False` em `App.xaml`, para todas as listas; some a
+  barrinha azul à esquerda do item selecionado e fica o fundo destacado. **Verificado:** no binário, com ela desligada o trecho que
+  quebra é pulado. **Não reproduzido** de propósito, então falta o uso confirmar. **Para depois:** ao atualizar o Windows App SDK,
+  conferir se a correção veio e tirar o contorno. Para guardar despejos de outra queda: `DumpType` 1 em
+  `HKLM\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\Apparatus.exe` (já ligado no PC do dono).
 - **Volume por atalho não mostrava o indicador do Windows (10/12/2026, relatado pelo dono; corrigido):** o app mudava o volume
   pela API de áudio, e o Windows só mostra o indicador para as teclas de volume (o AutoHotkey fazia `Send {Volume_Up}`). Agora
   `AudioControl` aperta a tecla de volume (ou a de mudo), espera o Windows tratá-la e grava o valor exato. **Verificado** neste PC

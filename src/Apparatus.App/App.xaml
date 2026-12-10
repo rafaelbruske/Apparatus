@@ -7,6 +7,11 @@
             <ResourceDictionary.MergedDictionaries>
                 <XamlControlsResources xmlns="using:Microsoft.UI.Xaml.Controls" />
             </ResourceDictionary.MergedDictionaries>
+            <!-- No accent bar beside the selected item of any list. A WinUI defect (microsoft-ui-xaml #10756) closes the whole app
+                 when the mouse enters a selected item whose bar was never created: it paints a null object. With the bar turned off
+                 that code is skipped; the selected item keeps its highlighted background. Fixed upstream on 2026-10-29: this line
+                 can go once the Windows App SDK in use has that fix. -->
+            <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
             <!-- What lies under a search box with no background of its own (launcher, Start menu). WinUI draws the text cursor as
                  the inverse of those pixels, taking their opacity into account: over a transparent area it comes out white, which
                  cannot be seen in the light theme. So the light theme needs a nearly opaque surface there (90%: a dark cursor, still
