@@ -653,24 +653,22 @@ public sealed partial class SettingsView : UserControl
         ExtensionsFolderText.Text = "Pasta das extensões: " + _services.Extensions.Folder;
         ExtensionsList.Children.Clear();
         var infos = _services.Extensions.List();
-        if (infos.Count == 0)
-        {
-            ExtensionsList.Children.Add(new TextBlock
-            {
-                Text = "Nenhuma extensão instalada. Copie uma pasta com um extension.json para a pasta acima, ou use “Restaurar o exemplo”.",
-                TextWrapping = TextWrapping.Wrap, Opacity = 0.7,
-            });
-        }
+        // The ones that ship with the app: their cards say so and offer the original back, or to add them when they are not installed.
+        var bundled = Core.Extensions.ExtensionFiles.Find(ExtensionRunner.BundledExtensionsFolder)
+            .ToDictionary(b => b.Id, StringComparer.OrdinalIgnoreCase);
 
         foreach (var info in infos)
         {
             var m = info.Manifest;
+            bundled.Remove(m.Id, out var original);
+            bool altered = original is not null && Core.Extensions.ExtensionFiles.DiffersFromOriginal(m, original);
             var grid = new Grid { ColumnSpacing = 16 };
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             var text = new StackPanel { Spacing = 2 };
             text.Children.Add(new TextBlock { Text = m.Version.Length > 0 ? $"{m.Name}  ·  v{m.Version}" : m.Name, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            if (original is not null) text.Children.Add(BundledBadge(altered));
             if (m.Description.Length > 0) text.Children.Add(new TextBlock { Text = m.Description, TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75 });
             string line = (m.Keyword.Length > 0 ? $"Gatilho: {m.Keyword}   ·   " : "Sem gatilho   ·   ") + (m.IsPersistent ? "processo contínuo" : "um processo por busca")
                           + (info.Enabled ? info.Status switch
@@ -690,21 +688,56 @@ public sealed partial class SettingsView : UserControl
             }
             grid.Children.Add(text);
 
-            var controls = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right };
-            var toggle = new ToggleSwitch { IsOn = info.Enabled, OnContent = "Ativada", OffContent = "Desativada" };
+            var controls = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
+            // A fixed width that fits either label keeps the switches and the copy buttons lined up from one extension to the next.
+            var toggle = new ToggleSwitch { IsOn = info.Enabled, OnContent = "Ativada", OffContent = "Desativada", MinWidth = 128 };
             toggle.Toggled += async (_, _) => await OnExtensionToggledAsync(m, toggle);
-            controls.Children.Add(toggle);
+            var share = new Button { Content = new FontIcon { Glyph = "", FontSize = 16 }, VerticalAlignment = VerticalAlignment.Center };
+            ToolTipService.SetToolTip(share, "Copiar extensão");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(share, $"Copiar extensão: {m.Name}");
+            share.Click += async (_, _) => await CopyExtensionFileAsync(m);
+            var delete = new Button { Content = new FontIcon { Glyph = "\uE74D", FontSize = 16 }, VerticalAlignment = VerticalAlignment.Center };
+            ToolTipService.SetToolTip(delete, "Excluir extensão");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(delete, $"Excluir extensão: {m.Name}");
+            delete.Click += async (_, _) => await DeleteExtensionAsync(m, included: original is not null);
+            controls.Children.Add(new StackPanel
+            {
+                Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right,
+                Children = { toggle, share, delete },
+            });
             if (info.Enabled)
             {
                 var all = new CheckBox { Content = "Responder a todas as buscas", IsChecked = info.Global };
+                ToolTipService.SetToolTip(all, m.Keyword.Length > 0
+                    ? $"Marcada: tudo o que você digita no launcher (a partir de 2 caracteres) é enviado à extensão, mesmo sem a palavra “{m.Keyword}”, e as respostas dela aparecem junto com os outros resultados.\n\nDesmarcada: ela só é chamada quando a busca começa com “{m.Keyword}”."
+                    : "Marcada: tudo o que você digita no launcher (a partir de 2 caracteres) é enviado à extensão, e as respostas dela aparecem junto com os outros resultados.\n\nDesmarcada: ela nunca é chamada, porque não tem uma palavra de gatilho.");
                 RoutedEventHandler changed = (_, _) => SetExtensionGlobal(m.Id, all.IsChecked == true);
                 all.Checked += changed;
                 all.Unchecked += changed;
                 controls.Children.Add(all);
             }
+            if (altered)
+            {
+                var restore = new Button { Content = "Restaurar original", HorizontalAlignment = HorizontalAlignment.Right };
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(restore, $"Restaurar original: {m.Name}");
+                restore.Click += async (_, _) => await AddBundledAsync(original!, restore: true);
+                controls.Children.Add(restore);
+            }
             Grid.SetColumn(controls, 1);
             grid.Children.Add(controls);
-            ExtensionsList.Children.Add(grid);
+            ExtensionsList.Children.Add(ExtensionCard(grid));
+        }
+
+        foreach (var missing in bundled.Values.OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase))
+            ExtensionsList.Children.Add(NotAddedCard(missing));
+
+        if (ExtensionsList.Children.Count == 0)
+        {
+            ExtensionsList.Children.Add(new TextBlock
+            {
+                Text = "Nenhuma extensão instalada. Importe um arquivo ou crie a sua.",
+                TextWrapping = TextWrapping.Wrap, Opacity = 0.7,
+            });
         }
 
         var errors = _services.Extensions.LoadErrors;
@@ -760,27 +793,7 @@ public sealed partial class SettingsView : UserControl
         ShellLauncher.Open(_services.Extensions.Folder);
     }
 
-    private void OnReloadExtensions(object sender, RoutedEventArgs e)
-    {
-        _services.Extensions.Reload();
-        RebuildExtensions();
-    }
-
-    private void OnRestoreSample(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            ExtensionRunner.CopySample(_services.Extensions.Folder);
-            _services.Extensions.Reload();
-        }
-        catch (Exception ex)
-        {
-            ExtensionsErrors.Text = ex.Message;
-            ExtensionsErrors.Visibility = Visibility.Visible;
-            return;
-        }
-        RebuildExtensions();
-    }
+    private void OnReloadExtensions(object sender, RoutedEventArgs e) => ReloadExtensions();
 
     private void LoadPhase4()
     {

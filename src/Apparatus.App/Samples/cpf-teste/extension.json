@@ -1,0 +1,20 @@
+{
+  "id": "cpf-teste",
+  "name": "CPF de teste",
+  "description": "Gera e confere números de CPF para testes. Não usa a internet.",
+  "version": "1.0.0",
+  "keyword": "cpf",
+  "command": "powershell.exe",
+  "args": [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "main.ps1",
+    "-Tipo",
+    "cpf"
+  ],
+  "mode": "persistent",
+  "timeoutMs": 4000
+}

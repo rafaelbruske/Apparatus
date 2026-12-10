@@ -4,6 +4,31 @@ Uma extensão é **qualquer programa** que fala um protocolo simples de linhas d
 PowerShell, Python, Node, Go, um executável seu: tanto faz. O exemplo completo está em
 [`src/Apparatus.App/Samples/hello-powershell`](../src/Apparatus.App/Samples/hello-powershell).
 
+## Pela tela de Configurações (sem mexer em arquivos)
+
+Em **Configurações → Extensões**:
+
+Cada extensão aparece num cartão.
+
+- **Exemplos do Apparatus** (vêm com o app e têm essa marca no cartão). A que não está na sua pasta mostra **Adicionar**. A que está
+  diferente do original aparece como "alterada" e mostra **Restaurar original**, que desfaz as mudanças nos arquivos dela. São elas:
+
+  | Extensão | Digite | O que faz |
+  |---|---|---|
+  | Olá, PowerShell | `hello` | exemplo para quem vai escrever uma extensão |
+  | CPF de teste | `cpf` | gera números para testes; `cpf 529.982.247-25` confere um |
+  | CNPJ de teste | `cnpj` | o mesmo para CNPJ, numérico e alfanumérico |
+  | Consulta de CEP | `cep 01001-000` | mostra o endereço, que o `Enter` digita no programa em uso. **Usa a internet:** o CEP é enviado ao [ViaCEP](https://viacep.com.br) |
+  | Portas em uso | `porta 3000` | diz qual programa usa a porta; `porta` sozinho lista as abertas e `porta node` filtra pelo nome. O `Enter` **copia** o comando `taskkill`: nada é encerrado sozinho |
+
+- **Criar nova…:** pede um nome e a palavra que chama a extensão, cria um exemplo em PowerShell que **já funciona** (comentado, com a parte a
+  mudar separada no começo do `main.ps1`) e abre a pasta.
+- **Excluir extensão** (o ícone de lixeira): pede confirmação, desativa a extensão e manda a pasta dela para a Lixeira.
+- **Copiar extensão** (o ícone ao lado do botão de ativar): monta um `.zip` da extensão e o põe na área de transferência, para colar numa pasta, num e-mail ou numa conversa. O
+  arquivo leva **tudo** o que está na pasta: confira se não há senhas ou chaves lá.
+- **Importar…:** escolha um ou mais `.zip`. Cada um pode ter uma extensão (na raiz ou numa pasta) ou várias (uma pasta cada). O que é
+  importado chega **desativado**, mesmo que substitua uma extensão que estava ativada. Limite de 50 MB por arquivo.
+
 ## Onde fica
 
 Cada extensão é uma pasta dentro de `%APPDATA%\Apparatus\extensions\` (Configurações → Extensões → "Abrir a pasta")

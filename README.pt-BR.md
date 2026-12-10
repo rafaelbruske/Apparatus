@@ -52,7 +52,7 @@ O Windows impede que um programa comum veja as teclas digitadas em janelas eleva
 ## Segurança e privacidade
 
 - O histórico da área de transferência é opcional, só de texto, e fica **criptografado** (AES-GCM, chave protegida pelo DPAPI do Windows); ele nunca é gravado em claro.
-- Extensões são programas que rodam com as suas permissões e nunca rodam sem você ativá-las.
+- Extensões são programas que rodam com as suas permissões e nunca rodam sem você ativá-las. Nas configurações dá para adicionar as que vêm com o app (entre elas, CPF e CNPJ de teste, consulta de CEP pelo viacep.com.br e qual programa está usando uma porta), criar uma nova, excluir, e compartilhar ou importar em arquivos `.zip`; o que é importado chega desativado.
 - Ações importadas podem executar programas: importe só o que for de confiança.
 - A gravação de macros ignora campos de senha do Windows, mas **não** detecta os de navegadores.
 - O **assistente de IA** é opcional e vem desligado. Ligado, o que você digita depois do `Tab` no launcher é enviado ao provedor que você escolheu (ou ao Ollama local, que não sai do PC); os nomes das suas ações só vão se você permitir. A chave de API fica criptografada pelo DPAPI em `assistant.keys`, fora das configurações, do backup e da pasta de sincronização. O assistente só *sugere*: nada roda sem você clicar no cartão. Veja `docs/ASSISTENTE-IA.md`.

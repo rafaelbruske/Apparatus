@@ -1,0 +1,18 @@
+{
+  "id": "consulta-cep",
+  "name": "Consulta de CEP",
+  "description": "Mostra o endereço de um CEP. Usa a internet: o número é enviado ao ViaCEP (viacep.com.br).",
+  "version": "1.0.0",
+  "keyword": "cep",
+  "command": "powershell.exe",
+  "args": [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "main.ps1"
+  ],
+  "mode": "persistent",
+  "timeoutMs": 8000
+}

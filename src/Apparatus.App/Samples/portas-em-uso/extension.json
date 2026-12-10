@@ -1,0 +1,18 @@
+{
+  "id": "portas-em-uso",
+  "name": "Portas em uso",
+  "description": "Mostra qual programa está usando uma porta do Windows. Não usa a internet.",
+  "version": "1.0.0",
+  "keyword": "porta",
+  "command": "powershell.exe",
+  "args": [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "main.ps1"
+  ],
+  "mode": "persistent",
+  "timeoutMs": 8000
+}
