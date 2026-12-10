@@ -41,12 +41,15 @@ internal sealed class CursorGrid : Grid
 }
 
 /// <summary>
-/// One frozen monitor covered by a full-screen window: the user drags a rectangle, adjusts it, draws on it and then copies, saves
-/// or prints it. The picture shown is the one grabbed before the window appeared, so nothing moves while the user decides.
+/// One frozen monitor covered by a full-screen window: the user drags a rectangle (or clicks a window to take it whole), adjusts
+/// it, draws on it and then copies, saves or prints it. The picture shown is the one grabbed before the window appeared, so nothing moves while the user decides.
 /// </summary>
 public sealed class CaptureOverlayWindow : Window
 {
     private const double GrabDip = 7, HandleDip = 9, StrokeDip = 3, MarkerDip = 18, BarGap = 8;
+
+    /// <summary>A press that moves less than this in both directions is a click, not a drag.</summary>
+    private const double ClickDip = 4;
 
     private static readonly string[] Palette =
     {
@@ -71,6 +74,12 @@ public sealed class CaptureOverlayWindow : Window
     {
         Stroke = new SolidColorBrush(Colors.Black), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 3 }, IsHitTestVisible = false,
     };
+    private readonly Rectangle _pickFrame = new()
+    {
+        Stroke = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x1E, 0x90, 0xFF)), StrokeThickness = 3, IsHitTestVisible = false,
+        Visibility = Visibility.Collapsed,
+    };
+    private readonly IReadOnlyList<ScreenWindow> _screenWindows;   // as they were when the screen was grabbed, front to back
     private readonly Dictionary<SelectionHandle, Rectangle> _handles = new();
     private readonly Border _sizeLabel = new();
     private readonly TextBlock _sizeText = new() { Foreground = new SolidColorBrush(Colors.White), FontSize = 12 };
@@ -105,6 +114,7 @@ public sealed class CaptureOverlayWindow : Window
     private static readonly double[] FontSizes = { 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 72 };
 
     private RectD _selection;                      // empty when there is none
+    private RectD _pick;                           // the window under the pointer, offered while there is no area
     private AnnotationTool _tool = AnnotationTool.None;
     private Windows.UI.Color _color;
     private bool _pointerDown;
@@ -120,9 +130,10 @@ public sealed class CaptureOverlayWindow : Window
     private bool _closing;
     private bool _busy;
 
-    public CaptureOverlayWindow(CaptureSession session, MonitorInfoData monitor, CapturedFrame frame, string colorHex)
+    public CaptureOverlayWindow(CaptureSession session, MonitorInfoData monitor, CapturedFrame frame, IReadOnlyList<ScreenWindow> screenWindows, string colorHex)
     {
         _session = session;
+        _screenWindows = screenWindows;
         _monitor = monitor;
         _scale = monitor.Scale;
         _pixelWidth = frame.Width;
@@ -155,6 +166,8 @@ public sealed class CaptureOverlayWindow : Window
 
     public MonitorInfoData Monitor => _monitor;
 
+    public bool HasSelection => !_selection.IsEmpty;
+
     /// <summary>It holds the area and an annotation tool is chosen.</summary>
     public bool IsAnnotating => !_selection.IsEmpty && _tool != AnnotationTool.None;
 
@@ -183,6 +196,27 @@ public sealed class CaptureOverlayWindow : Window
     {
         CommitText();
         _selection = default;
+        _pick = default;
+        UpdateChrome();
+    }
+
+    /// <summary>Offers the window under a point of the desktop (physical pixels): where the mouse already is when the capture opens.</summary>
+    public void OfferWindowAtScreen(int x, int y) => OfferWindowAt(new Point((x - _monitor.Bounds.X) / _scale, (y - _monitor.Bounds.Y) / _scale));
+
+    /// <summary>Highlights the window under the point, so one click takes it whole. Only while no monitor has an area.</summary>
+    private void OfferWindowAt(Point p)
+    {
+        _session.PointerOn(this);
+        Offer(_session.HasSelection ? default : WindowPick.Under(_screenWindows, _monitor, p.X, p.Y));
+    }
+
+    /// <summary>The mouse is on another monitor: nothing to offer here.</summary>
+    public void ForgetOffer() => Offer(default);
+
+    private void Offer(RectD window)
+    {
+        if (window == _pick) return;
+        _pick = window;
         UpdateChrome();
     }
 
@@ -205,6 +239,7 @@ public sealed class CaptureOverlayWindow : Window
         _chrome.Children.Add(_dim);
         _chrome.Children.Add(_frameLight);
         _chrome.Children.Add(_frameDark);
+        _chrome.Children.Add(_pickFrame);
         foreach (var h in new[]
         {
             SelectionHandle.TopLeft, SelectionHandle.Top, SelectionHandle.TopRight, SelectionHandle.Right,
@@ -546,11 +581,14 @@ public sealed class CaptureOverlayWindow : Window
 
     private void UpdateChrome()
     {
-        bool has = !_selection.IsEmpty;
+        // A press that has not moved yet is still a click on the window being offered.
+        bool offering = !_pick.IsEmpty && _selection.Width < ClickDip && _selection.Height < ClickDip;
+        bool has = !offering && !_selection.IsEmpty;
+        var lit = offering ? _pick : _selection;      // what is shown undimmed, with its size
         var full = new RectangleGeometry { Rect = new Rect(0, 0, _bounds.Width, _bounds.Height) };
-        if (has)
+        if (has || offering)
         {
-            var hole = new RectangleGeometry { Rect = new Rect(_selection.X, _selection.Y, _selection.Width, _selection.Height) };
+            var hole = new RectangleGeometry { Rect = new Rect(lit.X, lit.Y, lit.Width, lit.Height) };
             _dim.Data = new GeometryGroup { FillRule = FillRule.EvenOdd, Children = { full, hole } };
         }
         else
@@ -566,6 +604,15 @@ public sealed class CaptureOverlayWindow : Window
             Canvas.SetTop(shape, _selection.Y - 0.5);
             shape.Width = _selection.Width + 1;
             shape.Height = _selection.Height + 1;
+        }
+
+        _pickFrame.Visibility = offering ? Visibility.Visible : Visibility.Collapsed;
+        if (offering)
+        {
+            Canvas.SetLeft(_pickFrame, _pick.X);
+            Canvas.SetTop(_pickFrame, _pick.Y);
+            _pickFrame.Width = _pick.Width;
+            _pickFrame.Height = _pick.Height;
         }
 
         _ink.Clip = has ? new RectangleGeometry { Rect = new Rect(_selection.X, _selection.Y, _selection.Width, _selection.Height) } : null;
@@ -590,14 +637,14 @@ public sealed class CaptureOverlayWindow : Window
             Canvas.SetTop(rect, y - HandleDip / 2);
         }
 
-        _sizeLabel.Visibility = has ? Visibility.Visible : Visibility.Collapsed;
-        if (has)
+        _sizeLabel.Visibility = has || offering ? Visibility.Visible : Visibility.Collapsed;
+        if (has || offering)
         {
-            _sizeText.Text = $"{(int)Math.Round(_selection.Width * _scale)} × {(int)Math.Round(_selection.Height * _scale)}";
+            _sizeText.Text = $"{(int)Math.Round(lit.Width * _scale)} × {(int)Math.Round(lit.Height * _scale)}";
             _sizeLabel.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double ly = _selection.Y - _sizeLabel.DesiredSize.Height - 6;
-            if (ly < 2) ly = _selection.Y + 6;
-            Canvas.SetLeft(_sizeLabel, Math.Max(2, _selection.X));
+            double ly = lit.Y - _sizeLabel.DesiredSize.Height - 6;
+            if (ly < 2) ly = lit.Y + 6;
+            Canvas.SetLeft(_sizeLabel, Math.Max(2, lit.X));
             Canvas.SetTop(_sizeLabel, ly);
         }
 
@@ -667,7 +714,9 @@ public sealed class CaptureOverlayWindow : Window
             return;
         }
 
-        // Outside: a new selection (the other monitors drop theirs).
+        // Outside: a new selection (the other monitors drop theirs). With none anywhere, a click takes the window under the pointer;
+        // with one, it only drops it.
+        OfferWindowAt(p);
         _session.SelectionStartedOn(this);
         _selecting = true;
         _dragHandle = SelectionHandle.None;
@@ -682,6 +731,7 @@ public sealed class CaptureOverlayWindow : Window
         if (!_pointerDown)
         {
             UpdateCursor(p);
+            OfferWindowAt(p);
             return;
         }
 
@@ -694,6 +744,7 @@ public sealed class CaptureOverlayWindow : Window
         if (_selecting)
         {
             _selection = RectD.FromCorners(_anchor.X, _anchor.Y, p.X, p.Y).ClampTo(_bounds);
+            if (_selection.Width >= ClickDip || _selection.Height >= ClickDip) _pick = default;   // dragging: the user draws their own
             UpdateChrome();
             return;
         }
@@ -729,11 +780,15 @@ public sealed class CaptureOverlayWindow : Window
         if (_selecting)
         {
             _selecting = false;
-            if (_selection.Width < 4 || _selection.Height < 4) _selection = default;   // a click, not a drag
+            if (!_pick.IsEmpty) _selection = _pick;   // a click on the highlighted window
+            else if (_selection.Width < ClickDip || _selection.Height < ClickDip) _selection = default;
+            _pick = default;
         }
         _dragHandle = SelectionHandle.None;
         UpdateChrome();
-        UpdateCursor(e.GetCurrentPoint(_root).Position);
+        var position = e.GetCurrentPoint(_root).Position;
+        UpdateCursor(position);
+        OfferWindowAt(position);
     }
 
     /// <summary>With an annotation tool chosen the selection keeps its size: no handles, and its border is there to draw on.</summary>
