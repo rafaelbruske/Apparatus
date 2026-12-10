@@ -29,6 +29,7 @@ public sealed unsafe class MessageHost : IDisposable
     public const int LauncherHotkeyId = 0xA990;
     private const int NIN_SELECT = 0x400;
     private const int NIN_KEYSELECT = 0x401;
+    private const int NIN_BALLOONUSERCLICK = 0x405;
     private const string WindowClass = "Apparatus.MessageHost";
 
     private static MessageHost? s_instance;
@@ -42,6 +43,7 @@ public sealed unsafe class MessageHost : IDisposable
     private readonly HashSet<int> _registeredHotkeys = new();
     private nint _foregroundHook;
     private readonly bool _clipboardListener;
+    private Action? _balloonClick;
 
     public MessageHost()
     {
@@ -179,9 +181,14 @@ public sealed unsafe class MessageHost : IDisposable
         }
     }
 
-    public void ShowBalloon(string title, string text)
+    /// <summary>
+    /// Shows a notification. <paramref name="onClick"/> runs on the UI thread if the user clicks it. Windows reports the click for the
+    /// icon, not for a particular notification, so the action is always that of the latest one (none, if it brought none).
+    /// </summary>
+    public void ShowBalloon(string title, string text, Action? onClick = null)
     {
         if (!_trayAdded) return;
+        _balloonClick = onClick;
         var nid = NewNotifyData();
         nid.uFlags = NOTIFY_ICON_DATA_FLAGS.NIF_INFO;
         nid.dwInfoFlags = NOTIFY_ICON_INFOTIP_FLAGS.NIIF_INFO;
@@ -266,6 +273,7 @@ public sealed unsafe class MessageHost : IDisposable
                     int ev = (int)(lParam.Value & 0xFFFF);
                     if (ev is NIN_SELECT or NIN_KEYSELECT) self.TrayClicked?.Invoke();
                     else if (ev == (int)PInvoke.WM_CONTEXTMENU) self.ShowTrayMenu();
+                    else if (ev == NIN_BALLOONUSERCLICK) self._balloonClick?.Invoke();
                     return default;
                 }
                 if (msg == self._taskbarCreatedMessage && self._icon != default)
