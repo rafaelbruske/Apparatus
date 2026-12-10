@@ -20,6 +20,7 @@ public enum StepKind
     Media,
     System,
     OpenLauncher,
+    Display,
 }
 
 public enum ScopeMode

@@ -179,7 +179,7 @@ public sealed class WindowsStepExecutor : IStepExecutor
     private static readonly HashSet<StepKind> Handled = new()
     {
         StepKind.OpenApp, StepKind.OpenUrl, StepKind.OpenPath, StepKind.RunCommand, StepKind.RunPowerShell,
-        StepKind.SendKeys, StepKind.Window, StepKind.Volume, StepKind.Brightness, StepKind.Media, StepKind.System,
+        StepKind.SendKeys, StepKind.Window, StepKind.Volume, StepKind.Brightness, StepKind.Media, StepKind.System, StepKind.Display,
     };
 
     public bool CanExecute(StepKind kind) => Handled.Contains(kind);
@@ -198,6 +198,7 @@ public sealed class WindowsStepExecutor : IStepExecutor
         StepKind.Window => Task.Run(() => WindowManager.Apply(step.Get("command")), ct),
         StepKind.Volume => Task.Run(() => Volume(step), ct),
         StepKind.Brightness => Task.Run(() => Brightness(step), ct),
+        StepKind.Display => Task.Run(() => DisplayControl.Apply(DisplayRequest.Of(step)), ct),
         StepKind.Media => Task.Run(() => KeySender.Media(step.Get("key")), ct),
         StepKind.System => Task.Run(() => SystemCommands.Run(step.Get("command")), ct),
         _ => throw new NotSupportedException(step.Kind.ToString()),

@@ -57,6 +57,24 @@ public static class StepCatalog
         ("top-half", "Metade superior"), ("bottom-half", "Metade inferior"), ("center", "Centralizada"),
     };
 
+    private static readonly (string, string)[] DisplayMonitors =
+        { ("1", "Monitor 1 (principal)"), ("2", "Monitor 2"), ("3", "Monitor 3"), ("4", "Monitor 4") };
+
+    private static readonly (string, string)[] DisplayResolutions =
+    {
+        (DisplayRequest.Normal, "Voltar ao normal"), (DisplayRequest.Keep, "Não mudar"),
+        ("3840x2160", "3840 × 2160"), ("2560x1440", "2560 × 1440"), ("1920x1200", "1920 × 1200"), ("1920x1080", "1920 × 1080"),
+        ("1680x1050", "1680 × 1050"), ("1600x900", "1600 × 900"), ("1440x900", "1440 × 900"), ("1366x768", "1366 × 768"),
+        ("1280x1024", "1280 × 1024"), ("1280x800", "1280 × 800"), ("1280x720", "1280 × 720"), ("1024x768", "1024 × 768"),
+        ("800x600", "800 × 600"),
+    };
+
+    private static readonly (string, string)[] DisplayScales =
+    {
+        (DisplayRequest.Keep, "Não mudar"), (DisplayRequest.Recommended, "Recomendada pelo Windows"),
+        ("100", "100%"), ("125", "125%"), ("150", "150%"), ("175", "175%"), ("200", "200%"), ("225", "225%"), ("250", "250%"),
+    };
+
     private static readonly (string, string)[] VolumeModes =
         { ("up", "Aumentar"), ("down", "Diminuir"), ("mute", "Silenciar (liga/desliga)"), ("set", "Definir em %") };
 
@@ -139,6 +157,15 @@ public static class StepCatalog
             new("mode", "Ação", FieldType.Choice, "up", BrightnessModes, Required: true),
             new("amount", "Valor (%)", FieldType.Number, "10", Hint: "Passo para aumentar/diminuir; valor final para definir."),
         }),
+        new(StepKind.Display, "Resolução do monitor", "Muda a resolução e a escala (DPI) de um monitor.", "", new StepField[]
+        {
+            new("monitor", "Monitor", FieldType.Choice, "1", DisplayMonitors,
+                Hint: "O 1 é o monitor principal; os outros são contados da esquerda para a direita.", Required: true),
+            new("resolution", "Resolução", FieldType.Choice, DisplayRequest.Normal, DisplayResolutions,
+                Hint: "A troca vale até você voltar ao normal ou reiniciar o computador.", Required: true),
+            new("scale", "Escala (DPI)", FieldType.Choice, DisplayRequest.Keep, DisplayScales,
+                Hint: "Em resoluções baixas o Windows oferece menos opções.", Required: true),
+        }),
         new(StepKind.Media, "Controle de mídia", "Tocar, pausar e trocar de faixa.", "", new StepField[]
         {
             new("key", "Tecla", FieldType.Choice, "play-pause", MediaKeys, Required: true),
@@ -187,6 +214,7 @@ public static class StepCatalog
             StepKind.Window => "Janela: " + ChoiceLabel(StepKind.Window, "command", step.Get("command")),
             StepKind.Volume => VolumeText(step),
             StepKind.Brightness => BrightnessText(step),
+            StepKind.Display => DisplayText(step),
             StepKind.Media => "Mídia: " + ChoiceLabel(StepKind.Media, "key", step.Get("key")),
             StepKind.System => ChoiceLabel(StepKind.System, "command", step.Get("command")),
             _ => step.Kind.ToString(),
@@ -212,6 +240,18 @@ public static class StepCatalog
         if (placement.Position.Length > 0)
             parts.Add(ChoiceLabel(StepKind.OpenApp, WindowPlacement.PositionKey, placement.Position).ToLowerInvariant());
         return parts.Count > 0 ? $" ({string.Join(", ", parts)})" : "";
+    }
+
+    // "Monitor 1: 1024 × 768, escala 125%"
+    private static string DisplayText(ActionStep step)
+    {
+        var request = DisplayRequest.Of(step);
+        var parts = new List<string>();
+        if (request.Resolution == DisplayRequest.Normal) parts.Add("resolução normal");
+        else if (request.ChangesResolution) parts.Add(ChoiceLabel(StepKind.Display, "resolution", request.Resolution));
+        if (request.Scale == DisplayRequest.Recommended) parts.Add("escala recomendada");
+        else if (request.ChangesScale) parts.Add($"escala {request.Scale}%");
+        return $"Monitor {request.Monitor}: {(parts.Count > 0 ? string.Join(", ", parts) : "nada a mudar")}";
     }
 
     private static string VolumeText(ActionStep s) => s.Get("mode") switch
@@ -283,6 +323,8 @@ public static class StepCatalog
         {
             case StepKind.SendKeys when !KeyCombo.TryParseSequence(step.Get("keys"), out _):
                 return "“Enviar teclas”: não entendi as teclas. Exemplo: Ctrl+Shift+T, ou em sequência: Ctrl+L Ctrl+V Enter.";
+            case StepKind.Display when DisplayRequest.Of(step) is { ChangesResolution: false, ChangesScale: false }:
+                return "“Resolução do monitor”: escolha uma resolução ou uma escala.";
             case StepKind.Wait when step.GetInt("ms") is < 0 or > 600_000:
                 return "“Aguardar”: use entre 0 e 600000 ms (10 minutos).";
             case StepKind.Volume or StepKind.Brightness when step.Get("mode") is "set" or "up" or "down" && step.GetInt("amount", -1) is < 0 or > 100:
