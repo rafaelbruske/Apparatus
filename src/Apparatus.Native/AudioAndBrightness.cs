@@ -1,10 +1,15 @@
+using System.Diagnostics;
 using System.Management;
 using System.Runtime.InteropServices;
 using Apparatus.Core;
 
 namespace Apparatus.Native;
 
-/// <summary>Master volume and mute of the default playback device, through the Windows Core Audio API.</summary>
+/// <summary>
+/// Master volume and mute of the default playback device, through the Windows Core Audio API. Changes also bring up the Windows
+/// volume indicator: Windows only shows it for the volume keys, so one is pressed first and the exact value is set through the API
+/// after Windows has handled it (the key alone moves in steps of 2%).
+/// </summary>
 public static class AudioControl
 {
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -42,6 +47,10 @@ public static class AudioControl
     private static readonly Guid MMDeviceEnumeratorClsid = new("BCDE0395-E52F-467C-8E3D-C4579291692E");
     private static readonly Guid EndpointVolumeIid = new("5CDF2C82-841E-4546-9722-0CF74078229A");
 
+    private const ushort VK_VOLUME_MUTE = 0xAD, VK_VOLUME_DOWN = 0xAE, VK_VOLUME_UP = 0xAF;
+    private const int KeyWaitMs = 250;   // how long to wait for Windows to handle a volume key
+    private static readonly object Gate = new();   // two changes at once would read each other's half-done value
+
     private static IAudioEndpointVolume Open()
     {
         var enumerator = (IMMDeviceEnumerator)Activator.CreateInstance(Type.GetTypeFromCLSID(MMDeviceEnumeratorClsid)!)!;
@@ -73,22 +82,51 @@ public static class AudioControl
 
     public static void SetVolume(int percent)
     {
+        lock (Gate) Apply(percent, up: percent >= GetVolume());
+    }
+
+    public static void ChangeVolume(int deltaPercent)
+    {
+        lock (Gate) Apply(GetVolume() + deltaPercent, up: deltaPercent >= 0);
+    }
+
+    public static bool ToggleMute()
+    {
+        lock (Gate)
+        {
+            var volume = Open();
+            Check(volume.GetMute(out bool before), "estado de mudo");
+            PressAndWait(VK_VOLUME_MUTE, () => GetMute() != before);
+            // The key did not get through (a window running as administrator in front, for instance): mute without the indicator.
+            if (GetMute() == before)
+            {
+                var context = Guid.Empty;
+                Check(volume.SetMute(!before, ref context), "estado de mudo");
+            }
+            return !before;
+        }
+    }
+
+    private static void Apply(int percent, bool up)
+    {
+        percent = Math.Clamp(percent, 0, 100);
         var volume = Open();
+        Check(volume.GetMasterVolumeLevelScalar(out float before), "volume");
+        bool atTheEnd = up ? before >= 0.999f : before <= 0.001f;   // the key cannot move it, so there is nothing to wait for
+        PressAndWait(up ? VK_VOLUME_UP : VK_VOLUME_DOWN,
+            () => atTheEnd || (volume.GetMasterVolumeLevelScalar(out float now) == 0 && Math.Abs(now - before) > 0.001f));
+
         var context = Guid.Empty;
-        Check(volume.SetMasterVolumeLevelScalar(Math.Clamp(percent, 0, 100) / 100f, ref context), "volume");
+        Check(volume.SetMasterVolumeLevelScalar(percent / 100f, ref context), "volume");
         // Raising the volume while muted should be audible, like the keyboard volume keys do.
         if (percent > 0) volume.SetMute(false, ref context);
     }
 
-    public static void ChangeVolume(int deltaPercent) => SetVolume(Math.Clamp(GetVolume() + deltaPercent, 0, 100));
-
-    public static bool ToggleMute()
+    private static void PressAndWait(ushort key, Func<bool> handled)
     {
-        var volume = Open();
-        Check(volume.GetMute(out bool mute), "estado de mudo");
-        var context = Guid.Empty;
-        Check(volume.SetMute(!mute, ref context), "estado de mudo");
-        return !mute;
+        if (!KeySender.TryTap(key)) return;
+        var clock = Stopwatch.StartNew();
+        while (!handled() && clock.ElapsedMilliseconds < KeyWaitMs) Thread.Sleep(5);
     }
 }
 

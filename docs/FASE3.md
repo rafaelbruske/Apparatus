@@ -109,8 +109,9 @@ testes dos **snippets** foram repetidos depois da refatoração da inserção de
   automáticos, mas os cliques não foram exercitados.
 - **Brilho:** só foi regravado o valor atual; a mudança efetiva de brilho não foi forçada na sua tela. O controle age no
   monitor da janela ativa, por DDC/CI (com WMI para telas de notebook); monitores sem DDC/CI ligado dão erro explicado.
-- **Volume:** ajusta o dispositivo de saída padrão; não há indicador na tela (o Windows só mostra o seu quando as
-  teclas físicas de volume são usadas).
+- **Volume:** ajusta o dispositivo de saída padrão e mostra o indicador de volume do Windows (desde 10/12/2026). O Windows só
+  o mostra para as teclas de volume, então o app aperta uma e em seguida grava o valor exato pela API de áudio (a tecla sozinha
+  anda de 2 em 2%). Com uma janela em modo administrador à frente a tecla pode não passar: o volume muda, sem o indicador.
 - **Teclas reservadas do Windows** (`Win+L`, `Ctrl+Alt+Del`...) não podem ser registradas; o editor mostra o erro.
   Atalhos só de modificadores (tocar Ctrl, por exemplo) e distinção entre tecla esquerda e direita exigiriam um hook
   de teclado, e ficaram de fora.

@@ -59,6 +59,9 @@ public static unsafe class KeySender
         Deliver(new[] { Key(vk, up: false), Key(vk, up: true) });
     }
 
+    /// <summary>Presses and releases one key. False when Windows refuses it, for callers that have another way to get the job done.</summary>
+    internal static bool TryTap(ushort vk) => PInvoke.SendInput(new[] { Key(vk, up: false), Key(vk, up: true) }, sizeof(INPUT)) == 2;
+
     private static void Deliver(INPUT[] inputs)
     {
         uint sent = PInvoke.SendInput(inputs, sizeof(INPUT));
