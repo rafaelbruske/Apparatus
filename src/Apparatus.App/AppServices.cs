@@ -185,6 +185,9 @@ public sealed class AppServices : IDisposable
     /// <summary>Shows the launcher with some text typed in (null for none). Set by the app once the launcher exists.</summary>
     public Action<string?>? ShowLauncher { get; set; }
 
+    /// <summary>Opens the settings window on a page. Set by the app.</summary>
+    public Action<string>? ShowSettings { get; set; }
+
     /// <summary>The screen capture (hotkey, selection windows); set once the UI thread exists.</summary>
     public CaptureService? CaptureHost { get; set; }
 

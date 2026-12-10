@@ -55,6 +55,7 @@ public partial class App : Application
             draft => OpenActions(true, draft), draft => OpenSnippets(true, draft));
         _launcher = new LauncherWindow(_services, executor) { SettingsRequested = page => OpenSettings(page) };
         _services.ShowLauncher = query => _ui.TryEnqueue(() => _launcher.ShowLauncher(string.IsNullOrEmpty(query) ? null : query));
+        _services.ShowSettings = page => _ui.TryEnqueue(() => OpenSettings(page));
         _services.StartHost = new StartMenuService(_services, _ui, executor);
         _services.StartHost.Prewarm(done: () =>
         {

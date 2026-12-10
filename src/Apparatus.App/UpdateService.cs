@@ -90,7 +90,8 @@ public sealed class UpdateService
             string version = _pending.TargetFullRelease.Version.ToString();
             SetStatus($"Versão {version} disponível.");
             if (notify)
-                _services.Host.ShowBalloon("Atualização do Apparatus", $"A versão {version} está disponível. Instale em Configurações → Atualizações.");
+                _services.Host.ShowBalloon("Atualização do Apparatus", $"A versão {version} está disponível. Clique para abrir Configurações → Atualizações e instalar.",
+                    onClick: () => _services.ShowSettings?.Invoke("about"));   // "about" is the "Atualizações e dados" page
             return version;
         }
         catch (Exception ex)

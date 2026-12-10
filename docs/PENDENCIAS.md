@@ -298,6 +298,10 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Clicar na notificação de versão nova não fazia nada (10/12/2026, relatado pelo dono; corrigido):** o ícone da bandeja ignorava o clique
+  em notificações. Agora abre Configurações → Atualizações e dados. **Verificado:** num perfil isolado, enviando ao app a mensagem que o Windows
+  manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
+  Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
 - **Captura: selecionar uma janela com um clique (10/12/2026, a pedido do dono; feito):** detalhes em `docs/CAPTURA.md`. **Não feito:** escolher uma
   parte de dentro da janela (um painel, a página no navegador), capturar o conteúdo de uma janela coberta por outra e juntar uma janela que
   passa de um monitor para o outro.
