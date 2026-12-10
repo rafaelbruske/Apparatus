@@ -756,12 +756,18 @@ public sealed partial class ActionsView : UserControl
                 foreach (var (value, label) in field.Choices ?? Array.Empty<(string, string)>())
                     combo.Items.Add(new ComboBoxItem { Content = label, Tag = value });
                 combo.SelectedIndex = Math.Max(0, (field.Choices ?? Array.Empty<(string Value, string Label)>()).Select((c, i) => (c, i)).FirstOrDefault(x => x.c.Value == current).i);
-                if (!step.Args.ContainsKey(field.Key) && combo.SelectedItem is ComboBoxItem first) step.Args[field.Key] = (string)first.Tag;
+                // Only a required choice is written on being shown: an optional one left alone must not make a saved action look edited.
+                if (field.Required && !step.Args.ContainsKey(field.Key) && combo.SelectedItem is ComboBoxItem first) step.Args[field.Key] = (string)first.Tag;
                 combo.SelectionChanged += (_, _) =>
                 {
-                    if (combo.SelectedItem is ComboBoxItem chosen) { step.Args[field.Key] = (string)chosen.Tag; StepChanged(); }
+                    if (combo.SelectedItem is not ComboBoxItem chosen) return;
+                    string value = (string)chosen.Tag;
+                    if (value == step.Get(field.Key, field.Default)) return;
+                    if (value.Length == 0 && !field.Required) step.Args.Remove(field.Key);
+                    else step.Args[field.Key] = value;
+                    StepChanged();
                 };
-                return combo;
+                return WithHint(combo, field.Hint);
             }
             case FieldType.Snippet:
             {

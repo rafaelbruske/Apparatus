@@ -117,6 +117,22 @@ public static class ProcessRunner
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(5);
 
+    /// <summary>Starts a program and returns its process id, or null when Windows does not give one (a Store application, for instance).</summary>
+    public static int? StartDetached(ProcessStartInfo psi)
+    {
+        using var process = new Process { StartInfo = psi };
+        if (!Start(process)) return null;
+        try { return process.Id; }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    private static bool Start(Process process)
+    {
+        try { return process.Start(); }
+        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new OperationCanceledException("O pedido de elevação (UAC) foi cancelado."); }
+        catch (Win32Exception ex) { throw new InvalidOperationException($"Não foi possível iniciar “{process.StartInfo.FileName}”: {ex.Message}"); }
+    }
+
     public static async Task RunAsync(ProcessStartInfo psi, bool wait, bool captureOutput, CancellationToken ct)
     {
         var stderr = new StringBuilder();
@@ -127,9 +143,7 @@ public static class ProcessRunner
             process.ErrorDataReceived += (_, e) => { if (e.Data is not null && stderr.Length < 4000) stderr.AppendLine(e.Data); };
         }
 
-        try { process.Start(); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { throw new OperationCanceledException("O pedido de elevação (UAC) foi cancelado."); }
-        catch (Win32Exception ex) { throw new InvalidOperationException($"Não foi possível iniciar “{psi.FileName}”: {ex.Message}"); }
+        Start(process);
 
         if (captureOutput)
         {
@@ -196,7 +210,10 @@ public sealed class WindowsStepExecutor : IStepExecutor
         if (step.Get("args").Length > 0) psi.Arguments = step.Get("args");
         if (step.GetBool("admin")) psi.Verb = "runas";
         if (Path.IsPathRooted(target) && File.Exists(target)) psi.WorkingDirectory = Path.GetDirectoryName(target)!;
-        return ProcessRunner.RunAsync(psi, wait: false, captureOutput: false, ct);
+
+        var placement = WindowPlacement.Of(step);
+        if (placement.IsNone) return ProcessRunner.RunAsync(psi, wait: false, captureOutput: false, ct);
+        return WindowLauncher.OpenAsync(psi, target, placement, ct);
     }
 
     private static Task RunCommand(ActionStep step, CancellationToken ct)

@@ -1,3 +1,6 @@
+using Apparatus.Core;
+using Apparatus.Core.Actions;
+
 namespace Apparatus.Native;
 
 /// <summary>Moves and resizes the window that has the focus: halves, center, maximize, next monitor...</summary>
@@ -47,7 +50,29 @@ public static unsafe class WindowManager
         }
     }
 
+    /// <summary>Puts a window on the chosen monitor and then in the chosen position.</summary>
+    public static void Arrange(nint hwnd, WindowPlacement placement)
+    {
+        if (Interop.IsIconic(hwnd)) Interop.ShowWindow(hwnd, Interop.SW_RESTORE);
+        if (placement.Monitor > 0) MoveToMonitor(hwnd, placement.Monitor);
+        if (placement.Position.Length > 0) Apply(placement.Position, hwnd);
+    }
+
     // ------------------------------------------------------------ helpers
+
+    private static void MoveToMonitor(nint hwnd, int number)
+    {
+        var monitors = NumberedMonitors();
+        if (number > monitors.Count)
+        {
+            // A laptop away from its second screen should still run the rest of the action.
+            AppLog.Warn($"Monitor {number} is not connected ({monitors.Count} found); the window stays where it is");
+            return;
+        }
+        var target = monitors[number - 1];
+        var current = WorkAreaOf(hwnd);
+        if (current.Left != target.Left || current.Top != target.Top) MoveBetween(hwnd, current, target, Interop.IsZoomed(hwnd));
+    }
 
     /// <summary>
     /// Sets the window's visible rectangle. Windows 10/11 add invisible resize borders around a window, so asking
@@ -72,8 +97,11 @@ public static unsafe class WindowManager
         if (monitors.Count < 2) return;
 
         int index = monitors.FindIndex(m => m.Left == current.Left && m.Top == current.Top);
-        var next = monitors[(Math.Max(index, 0) + 1) % monitors.Count];
+        MoveBetween(hwnd, current, monitors[(Math.Max(index, 0) + 1) % monitors.Count], wasMaximized);
+    }
 
+    private static void MoveBetween(nint hwnd, Rect current, Rect next, bool wasMaximized)
+    {
         if (wasMaximized) Interop.ShowWindow(hwnd, Interop.SW_RESTORE);
         var v = VisibleRect(hwnd);
 
@@ -100,16 +128,24 @@ public static unsafe class WindowManager
         return info.Work;
     }
 
-    private static List<Rect> Monitors()
+    /// <summary>The work areas from left to right, the order "next monitor" walks them.</summary>
+    private static List<Rect> Monitors() => MonitorInfos().Select(m => m.Work).OrderBy(r => r.Left).ThenBy(r => r.Top).ToList();
+
+    /// <summary>The work areas as the "open application" step numbers them: the primary monitor is 1.</summary>
+    private static List<Rect> NumberedMonitors() =>
+        WindowPlacement.NumberMonitors(MonitorInfos(), m => (m.Flags & Interop.MONITORINFOF_PRIMARY) != 0, m => m.Work.Left, m => m.Work.Top)
+            .Select(m => m.Work).ToList();
+
+    private static List<MonitorInfo> MonitorInfos()
     {
-        var list = new List<Rect>();
+        var list = new List<MonitorInfo>();
         Interop.EnumDisplayMonitors(0, 0, (nint monitor, nint hdc, ref Rect rect, nint data) =>
         {
             var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
-            if (Interop.GetMonitorInfoW(monitor, ref info)) list.Add(info.Work);
+            if (Interop.GetMonitorInfoW(monitor, ref info)) list.Add(info);
             return true;
         }, 0);
-        return list.OrderBy(r => r.Left).ThenBy(r => r.Top).ToList();
+        return list;
     }
 
     private static Rect VisibleRect(nint hwnd) =>
