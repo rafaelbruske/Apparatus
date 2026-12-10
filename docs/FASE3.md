@@ -31,6 +31,7 @@ sonda dos controles nativos (volume, brilho e janelas) na máquina de desenvolvi
   | Gerenciar janela | maximizar, minimizar, restaurar, fechar, metades, centralizar, sempre no topo, próximo monitor |
   | Volume | aumentar, diminuir, silenciar, definir em % |
   | Brilho | aumentar, diminuir, definir em % |
+  | Resolução do monitor | resolução e escala (DPI) de um monitor, e voltar ao normal |
   | Controle de mídia | tocar/pausar, próxima, anterior, parar |
   | Comando do sistema | bloquear, suspender, desligar o monitor, mostrar a área de trabalho, esvaziar a lixeira, proteção de tela |
 
@@ -48,6 +49,11 @@ sonda dos controles nativos (volume, brilho e janelas) na máquina de desenvolvi
   tamanho fixo são ignoradas, e a posição é aplicada duas vezes porque alguns programas restauram a última posição depois de aparecer. Se a
   janela não surgir em 20 s, o passo falha com aviso. Um monitor que não está conectado é ignorado (a janela fica onde abriu, com a posição
   escolhida). Não funciona com "Executar como administrador".
+- **Resolução do monitor** (desde 10/12/2026): escolhe o monitor (mesma numeração acima), a **Resolução** ("Voltar ao normal" é a que está salva nas
+  Configurações do Windows) e a **Escala (DPI)**. A resolução é trocada sem salvar: reiniciar o computador devolve a normal. A escala fica gravada,
+  como se fosse mudada nas Configurações. Para a escala o Windows não tem API documentada; o app faz o mesmo pedido que a tela de Configurações
+  (`DisplayConfigGetDeviceInfo`/`SetDeviceInfo`, tipos -3 e -4), então uma atualização do Windows pode quebrar só essa parte. Uma resolução ou escala
+  que o monitor não oferece vira um aviso, com as escalas disponíveis. A lógica está em `DisplayStep.cs` (Core, com testes) e `DisplayControl` (Native).
 - **Ícone no passo:** o item "Abrir aplicativo" da lista de passos mostra o ícone do que vai abrir (app instalado, arquivo informado pelo caminho completo ou
   programa escrito só pelo nome, como `notepad.exe`, achado nas pastas do Windows e do `PATH`); sem ícone, fica o desenho padrão do passo. Enquanto se digita, a
   busca espera uma pausa de 0,4 s. Quem decide é `StepIcons` (Core, com testes).
