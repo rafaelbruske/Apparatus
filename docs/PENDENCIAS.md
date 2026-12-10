@@ -298,6 +298,14 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Extensões pela tela: incluídas, criar, compartilhar e importar (10/12/2026, a pedido do dono; feito):** detalhes em `docs/EXTENSOES.md`; a lógica
+  está em `ExtensionFiles` (Core, com testes). Excluir (para a Lixeira) fica no cartão de cada uma. **Não feito:** salvar o `.zip` direto num
+  lugar escolhido (hoje é copiar e colar) e um catálogo baixado da internet. Quando uma versão nova do app muda uma extensão incluída, a cópia
+  do usuário aparece como "alterada" mesmo sem ele ter mexido nela. O script de CPF e CNPJ existe em duas cópias iguais (`Samples/cpf-teste` e
+  `Samples/cnpj-teste`), para cada extensão ser uma pasta completa: mude as duas juntas.
+- **Extensões de CEP e de portas em uso (10/12/2026, a pedido do dono; feito):** `Samples/consulta-cep` e `Samples/portas-em-uso`. A de CEP depende
+  do serviço gratuito ViaCEP e não busca o CEP a partir do endereço. A de portas lê o `netstat` e só copia o comando para encerrar um programa;
+  para programas de outro usuário o Windows não informa o caminho do arquivo.
 - **Passo "Resolução do monitor" (10/12/2026, a pedido do dono; feito):** detalhes em `docs/FASE3.md`. **Não resolvido:** a lista de resoluções é fixa
   (não é lida do monitor escolhido) e não há confirmação com volta automática como a das Configurações do Windows.
 - **Abrir um aplicativo num monitor e posição (10/12/2026, a pedido do dono; feito):** detalhes em `docs/FASE3.md`. **Não resolvido:** um programa

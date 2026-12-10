@@ -54,7 +54,7 @@ Windows prevents an ordinary program from seeing the keys typed in elevated wind
 ## Security and privacy
 
 - Clipboard history is optional, text only, and **encrypted** (AES-GCM, key protected by Windows DPAPI); it is never written in clear text.
-- Extensions are programs that run with your permissions and never run unless you enable them.
+- Extensions are programs that run with your permissions and never run unless you enable them. The settings can add the ones that ship with the app (test CPF and CNPJ numbers, Brazilian postal code lookup through viacep.com.br and which program is using a port, among them), create a new one, delete them, and share or import them as `.zip` files; whatever is imported arrives switched off.
 - Imported actions can run programs: import only what you trust.
 - Macro recording ignores Windows password fields, but does **not** detect the ones in browsers.
 - The **AI assistant** is optional and ships turned off. When on, what you type after `Tab` in the launcher is sent to the provider you chose (or to local Ollama, which never leaves the PC); the names of your actions are only sent if you allow it. The API key is encrypted with DPAPI in `assistant.keys`, outside the settings, the backup and the sync folder. The assistant only *suggests*: nothing runs until you click the card. See `docs/ASSISTENTE-IA.md`.

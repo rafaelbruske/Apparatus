@@ -142,13 +142,18 @@ public sealed class ExtensionRunner
 
     // -------------------------------------------------------------- samples
 
+    /// <summary>The extensions that ship with the app. The user adds the ones they want in the settings.</summary>
+    public static string BundledExtensionsFolder => Path.Combine(AppContext.BaseDirectory, "Samples");
+
     /// <summary>Copies the bundled sample extension next to the user's own, once. It starts switched off.</summary>
     public static void InstallSampleOnce(AppServices services)
     {
         if (services.Settings.Current.ExtensionSampleInstalled) return;
         try
         {
-            CopySample(services.Extensions.Folder);
+            var sample = ExtensionFiles.Find(BundledExtensionsFolder).FirstOrDefault(m => m.Id == "hello-powershell")
+                         ?? throw new DirectoryNotFoundException("A extensão de exemplo não acompanha esta instalação.");
+            ExtensionFiles.Install(sample, services.Extensions.Folder);
             services.ApplySettings(s => s.ExtensionSampleInstalled = true);
             services.Extensions.Reload();
         }
@@ -156,16 +161,6 @@ public sealed class ExtensionRunner
         {
             AppLog.Warn($"Installing the sample extension failed: {ex.Message}");
         }
-    }
-
-    /// <summary>Copies (or restores) the sample into the extensions folder. Existing files are overwritten.</summary>
-    public static void CopySample(string extensionsFolder)
-    {
-        string from = Path.Combine(AppContext.BaseDirectory, "Samples", "hello-powershell");
-        string to = Path.Combine(extensionsFolder, "hello-powershell");
-        if (!Directory.Exists(from)) throw new DirectoryNotFoundException("A extensão de exemplo não acompanha esta instalação.");
-        Directory.CreateDirectory(to);
-        foreach (var file in Directory.GetFiles(from)) File.Copy(file, Path.Combine(to, Path.GetFileName(file)), overwrite: true);
     }
 }
 

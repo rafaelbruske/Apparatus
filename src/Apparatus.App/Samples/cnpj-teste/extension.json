@@ -1,0 +1,20 @@
+{
+  "id": "cnpj-teste",
+  "name": "CNPJ de teste",
+  "description": "Gera e confere números de CNPJ para testes, inclusive o alfanumérico. Não usa a internet.",
+  "version": "1.0.0",
+  "keyword": "cnpj",
+  "command": "powershell.exe",
+  "args": [
+    "-NoProfile",
+    "-NonInteractive",
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "main.ps1",
+    "-Tipo",
+    "cnpj"
+  ],
+  "mode": "persistent",
+  "timeoutMs": 4000
+}

@@ -622,35 +622,56 @@
             </StackPanel>
 
             <StackPanel x:Name="Page_extensions" Spacing="8">
-            <!-- extensions -->
+            <StackPanel.Resources>
+                <!-- One extension each, like the cards of the licenses list. -->
+                <Style x:Key="ExtensionCard" TargetType="Border">
+                    <Setter Property="Padding" Value="16,12" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="Background" Value="{ThemeResource CardBackgroundFillColorDefaultBrush}" />
+                    <Setter Property="BorderBrush" Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                </Style>
+                <!-- The mark on the extensions that ship with the app. -->
+                <Style x:Key="ExtensionBadge" TargetType="Border">
+                    <Setter Property="Padding" Value="8,1,8,2" />
+                    <Setter Property="Margin" Value="0,2" />
+                    <Setter Property="CornerRadius" Value="4" />
+                    <Setter Property="Background" Value="{ThemeResource SubtleFillColorSecondaryBrush}" />
+                    <Setter Property="HorizontalAlignment" Value="Left" />
+                </Style>
+                <Style x:Key="ExtensionBadgeText" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="11" />
+                    <Setter Property="Foreground" Value="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </Style>
+            </StackPanel.Resources>
+            <!-- extensions. The heading is followed by one panel: the settings search shows or hides the two together. -->
             <TextBlock Text="Extensões" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
-            <Border
-                Padding="16"
-                CornerRadius="8"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1">
-                <StackPanel Spacing="12">
-                    <TextBlock x:Name="ExtensionsFolderText" FontSize="12" Opacity="0.65" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
-                    <StackPanel x:Name="ExtensionsList" Spacing="12" />
-                    <TextBlock
-                        x:Name="ExtensionsErrors"
-                        FontSize="12"
-                        TextWrapping="Wrap"
-                        Foreground="{ThemeResource SystemFillColorCriticalBrush}"
-                        Visibility="Collapsed" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Content="Abrir a pasta" Click="OnOpenExtensionsFolder" />
-                        <Button Content="Recarregar" Click="OnReloadExtensions" />
-                        <Button Content="Restaurar o exemplo" Click="OnRestoreSample" />
-                    </StackPanel>
-                    <TextBlock
-                        Text="Uma extensão é um programa que o Apparatus executa com as suas permissões. Nenhuma roda sem você ativá-la aqui; ative só as de fonte confiável."
-                        FontSize="12"
-                        Opacity="0.65"
-                        TextWrapping="Wrap" />
+            <StackPanel Spacing="8">
+                <TextBlock x:Name="ExtensionsFolderText" FontSize="12" Opacity="0.65" IsTextSelectionEnabled="True" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Content="Importar…" Click="OnImportExtensions" ToolTipService.ToolTip="Traz uma ou mais extensões de arquivos .zip" />
+                    <Button Content="Criar nova…" Click="OnCreateExtension" ToolTipService.ToolTip="Cria um exemplo que já funciona, para você mudar" />
+                    <Button Content="Abrir a pasta" Click="OnOpenExtensionsFolder" />
+                    <Button Content="Recarregar" Click="OnReloadExtensions" />
                 </StackPanel>
-            </Border>
+                <InfoBar x:Name="ExtensionsInfo" IsOpen="False" />
+                <TextBlock
+                    Text="Uma extensão é um programa que o Apparatus executa com as suas permissões. Nenhuma roda sem você ativá-la aqui; ative só as de fonte confiável."
+                    FontSize="12"
+                    Opacity="0.65"
+                    TextWrapping="Wrap" />
+                <StackPanel x:Name="ExtensionsList" Spacing="6" />
+                <TextBlock
+                    x:Name="ExtensionsErrors"
+                    FontSize="12"
+                    TextWrapping="Wrap"
+                    Foreground="{ThemeResource SystemFillColorCriticalBrush}"
+                    Visibility="Collapsed" />
+                <HyperlinkButton
+                    Content="Como criar uma extensão (guia completo)"
+                    NavigateUri="https://github.com/rafaelbruske/Apparatus/blob/master/docs/EXTENSOES.md"
+                    Padding="0" />
+            </StackPanel>
 
             </StackPanel>
 
