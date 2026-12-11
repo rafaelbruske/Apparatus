@@ -13,23 +13,49 @@ public sealed record OcrOutcome(string Text, string Message)
     public bool Found => Text.Length > 0;
 }
 
+/// <summary>A language the text can be read in: its tag ("pt-BR") and the name Windows shows.</summary>
+public sealed record OcrLanguageOption(string Tag, string Name);
+
 /// <summary>The languages the text recognition can read on this computer, for the settings page.</summary>
 /// <param name="Installed">Names of the languages with the recognition installed.</param>
-/// <param name="InUse">The language the next reading will use (the first of the user's Windows languages that has it), or null.</param>
+/// <param name="InUse">The language the next reading will use (the chosen one, or the first of the user's Windows languages that has it), or null.</param>
 /// <param name="MissingFromProfile">Languages of the user's Windows list that do not have the recognition installed.</param>
-/// <param name="NotInProfile">Installed ones that are not in the user's Windows list: the engine made for the user's languages skips them.</param>
+/// <param name="NotInProfile">Installed ones that are not in the user's Windows list: "automatic" skips them; they are only used when chosen.</param>
 public sealed record OcrLanguages(IReadOnlyList<string> Installed, string? InUse, IReadOnlyList<string> MissingFromProfile,
     IReadOnlyList<string> NotInProfile, string Error = "");
 
 /// <summary>
 /// Reads the text of a picture with the engine that comes with Windows (<c>Windows.Media.Ocr</c>). It runs on this computer; the picture
-/// is not sent anywhere. The languages are the ones the user has in Windows; each one needs its own "optical character recognition"
-/// feature installed (Settings, Time and language, Language and region).
+/// is not sent anywhere. It reads in the language the user chose or, by default, in the ones they have in Windows; each one needs its
+/// own "optical character recognition" feature installed (Settings, Time and language, Language and region).
 /// </summary>
 public static class CaptureOcr
 {
+    /// <summary>The languages that have the recognition installed, for a list to choose from; empty when Windows cannot say.</summary>
+    public static IReadOnlyList<OcrLanguageOption> Options()
+    {
+        try
+        {
+            return OcrEngine.AvailableRecognizerLanguages.Select(l => new OcrLanguageOption(l.LanguageTag, l.DisplayName))
+                .OrderBy(o => o.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        }
+        catch (Exception ex)
+        {
+            AppLog.Error("Listing the text recognition languages failed", ex);
+            return Array.Empty<OcrLanguageOption>();
+        }
+    }
+
+    /// <summary>The engine of the chosen language; of the user's Windows languages when none is chosen or it was uninstalled.</summary>
+    private static OcrEngine? CreateEngine(string chosen)
+    {
+        string tag = OcrText.PickLanguage(chosen, OcrEngine.AvailableRecognizerLanguages.Select(l => l.LanguageTag));
+        var engine = tag.Length > 0 ? OcrEngine.TryCreateFromLanguage(new Windows.Globalization.Language(tag)) : null;
+        return engine ?? OcrEngine.TryCreateFromUserProfileLanguages();
+    }
+
     /// <summary>What the engine can read here: nothing is read from any picture; only the languages are listed.</summary>
-    public static OcrLanguages ListLanguages()
+    public static OcrLanguages ListLanguages(string chosen)
     {
         try
         {
@@ -38,7 +64,7 @@ public static class CaptureOcr
             var missing = Windows.System.UserProfile.GlobalizationPreferences.Languages
                 .Where(tag => !tags.Contains(tag))
                 .Select(tag => new Windows.Globalization.Language(tag).DisplayName).ToList();
-            string? inUse = OcrEngine.TryCreateFromUserProfileLanguages()?.RecognizerLanguage.DisplayName;
+            string? inUse = CreateEngine(chosen)?.RecognizerLanguage.DisplayName;
             var profileBases = Windows.System.UserProfile.GlobalizationPreferences.Languages
                 .Select(t => t.Split('-')[0]).ToHashSet(StringComparer.OrdinalIgnoreCase);
             var outside = installed.Where(l => !profileBases.Contains(l.LanguageTag.Split('-')[0])).Select(l => l.DisplayName).ToList();
@@ -51,10 +77,10 @@ public static class CaptureOcr
         }
     }
 
-    public static async Task<OcrOutcome> RecognizeAsync(byte[] bgra, int width, int height)
+    public static async Task<OcrOutcome> RecognizeAsync(byte[] bgra, int width, int height, string language)
     {
         OcrEngine? engine;
-        try { engine = OcrEngine.TryCreateFromUserProfileLanguages(); }
+        try { engine = CreateEngine(language); }
         catch (Exception ex)
         {
             AppLog.Error("Creating the text recognition engine failed", ex);

@@ -24,6 +24,13 @@ public static class OcrText
         return Math.Min(wanted, allowed);
     }
 
+    /// <summary>
+    /// The language to read with: the saved tag, as the engine spells it, when its recognition is still installed; otherwise ""
+    /// ("automatic": the user's Windows languages).
+    /// </summary>
+    public static string PickLanguage(string? saved, IEnumerable<string> installedTags) =>
+        installedTags.FirstOrDefault(t => string.Equals(t, saved?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? "";
+
     /// <summary>A word the engine found and where it is in the picture (pixels).</summary>
     public sealed record Word(string Text, double X, double Y, double Width, double Height);
 

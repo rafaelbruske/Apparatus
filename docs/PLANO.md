@@ -70,7 +70,7 @@ Status: **Fase 0 concluída** ([resultados](FASE0-RESULTADOS.md)); **Fase 1 conc
 | **4. Extensões** | Protocolo stdio JSON, quicklinks, histórico de clipboard, favoritos | Extensão de exemplo em PowerShell |
 | **5. Start A1** | Menu próprio e ajustes por registro | Win abre o menu próprio, sem regressão |
 | **6. Opcionais** | AppBar (A2), gravação de macros, sincronização | À parte |
-| **Captura de tela** | Seleção de área com anotações, captura automática (monitor focado ou todos), PNG/JPEG, ajuste do Print Screen do Windows com desfazer exato | Veja [CAPTURA.md](CAPTURA.md). Próximo: gravação de tela (monitor inteiro ou janela de um app) |
+| **Captura de tela** | Seleção de área com anotações (que podem ser movidas), desfoque de senhas, conta-gotas, OCR com escolha de idioma, captura automática (monitor focado ou todos), PNG/JPEG, ajuste do Print Screen do Windows com desfazer exato | Veja [CAPTURA.md](CAPTURA.md). Próximo: gravação de tela (monitor inteiro ou janela de um app) |
 
 ## 6. Riscos
 

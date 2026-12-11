@@ -352,6 +352,39 @@ public sealed class CaptureSession
 
     public void RememberColor(string hex) => Services.ApplySettings(s => s.CaptureColor = hex);
 
+    private (CaptureOverlayWindow Owner, bool ForDrawing)? _colorPick;
+
+    /// <summary>The eyedropper is on: the next click, on any monitor, takes a colour.</summary>
+    public bool IsPickingColor => _colorPick is not null;
+
+    public void StartColorPick(CaptureOverlayWindow owner, bool forDrawing)
+    {
+        _colorPick = (owner, forDrawing);
+        foreach (var w in _windows) w.ColorPickStarted();
+    }
+
+    public void CancelColorPick()
+    {
+        if (_colorPick is null) return;
+        _colorPick = null;
+        foreach (var w in _windows) w.ColorPickEnded();
+    }
+
+    /// <summary>Hands the colour taken on <paramref name="on"/> to the window that asked for it, and says which one that is.</summary>
+    public CaptureOverlayWindow? FinishColorPick(CaptureOverlayWindow on, Rgb color, Windows.Foundation.Point at)
+    {
+        if (_colorPick is not { } pick) return null;
+        CancelColorPick();
+        pick.Owner.ColorPicked(color, pick.ForDrawing, ReferenceEquals(on, pick.Owner) ? at : null);
+        return pick.Owner;
+    }
+
+    /// <summary>The magnifier follows the mouse: only the monitor under it shows one.</summary>
+    public void LoupeOn(CaptureOverlayWindow owner)
+    {
+        foreach (var w in _windows.Where(w => !ReferenceEquals(w, owner))) w.HideLoupe();
+    }
+
     public void Close()
     {
         if (_closed) return;

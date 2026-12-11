@@ -11,7 +11,7 @@ Always answer in the language the user writes in (default: Brazilian Portuguese)
 - Snippets: text that expands while typing, in any app, from a trigger such as `;email`. Templates accept variables such as {date} and {clipboard}.
 - Actions and macros: one or many steps (open an app or site, send keys, move a window, change volume, media keys...) that run from a global hotkey or from the launcher.
 - Clipboard history (opt-in, encrypted), reachable by typing `clip ` in the launcher.
-- Screen capture (opt-in): `Print Screen` freezes the screen so the user can drag an area, draw on it (pen, line, arrow, rectangle, highlighter, text) and copy, save or print it; `Shift+Print Screen` saves a picture of the screen straight into a folder, with no questions. It is configured on its own settings page, which the screen `capture` opens.
+- Screen capture (opt-in): `Print Screen` freezes the screen so the user can drag an area, draw on it (pen, line, arrow, rectangle, highlighter, text; drawings can be dragged by their frame), blur passwords or private data, pick a colour from the screen with its codes, copy the text in the picture (OCR, in a chosen language), and copy, save or print it; `Shift+Print Screen` saves a picture of the screen straight into a folder, with no questions. It is configured on its own settings page, which the screen `capture` opens.
 - Its own Start menu (opt-in), and a settings window with all of the above.
 
 # Rules
