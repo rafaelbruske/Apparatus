@@ -225,6 +225,59 @@
             SelectionChanged="OnSelectionChanged"
             Visibility="Collapsed" />
 
+        <!-- the help page of an extension ("netz help") takes the place of the results -->
+        <ScrollViewer
+            x:Name="HelpScroll"
+            Grid.Row="2"
+            VerticalScrollBarVisibility="Auto"
+            IsTabStop="False"
+            Visibility="Collapsed">
+            <RichTextBlock
+                x:Name="HelpText"
+                Padding="24,12,24,10"
+                FontSize="14"
+                TextWrapping="Wrap"
+                IsTextSelectionEnabled="False">
+                <!-- the look of the pieces of code; which characters they are is filled in with each page -->
+                <RichTextBlock.TextHighlighters>
+                    <TextHighlighter
+                        x:Name="HelpCode"
+                        Background="{ThemeResource ControlFillColorSecondaryBrush}"
+                        Foreground="{ThemeResource AccentTextFillColorPrimaryBrush}" />
+                </RichTextBlock.TextHighlighters>
+            </RichTextBlock>
+        </ScrollViewer>
+
+        <!-- an extension command running in the foreground: a spinner, then how it ended -->
+        <StackPanel
+            x:Name="RunPanel"
+            Grid.Row="2"
+            Padding="32,20"
+            VerticalAlignment="Center"
+            Spacing="10"
+            Visibility="Collapsed">
+            <Grid Width="44" Height="44" HorizontalAlignment="Center">
+                <ProgressRing x:Name="RunSpinner" Width="36" Height="36" IsActive="False" />
+                <Grid x:Name="RunSucceeded" Visibility="Collapsed">
+                    <Ellipse Fill="{ThemeResource SystemFillColorSuccessBrush}" />
+                    <FontIcon FontSize="20" Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}" Glyph="&#xE73E;" />
+                </Grid>
+                <Grid x:Name="RunFailed" Visibility="Collapsed">
+                    <Ellipse Fill="{ThemeResource SystemFillColorCriticalBrush}" />
+                    <FontIcon FontSize="18" Foreground="{ThemeResource SolidBackgroundFillColorBaseBrush}" Glyph="&#xE711;" />
+                </Grid>
+            </Grid>
+            <TextBlock x:Name="RunTitle" FontSize="15" HorizontalTextAlignment="Center" TextWrapping="Wrap" />
+            <TextBlock
+                x:Name="RunMessage"
+                FontSize="12"
+                Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+                HorizontalTextAlignment="Center"
+                MaxLines="6"
+                TextTrimming="CharacterEllipsis"
+                TextWrapping="Wrap" />
+        </StackPanel>
+
         <Grid x:Name="ChatPanel" Grid.Row="2" Visibility="Collapsed">
             <StackPanel
                 x:Name="ChatEmptyPanel"

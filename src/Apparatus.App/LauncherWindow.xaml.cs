@@ -128,6 +128,8 @@ public sealed partial class LauncherWindow : Window
         _shownAtUtc = DateTime.UtcNow;
         _services.OnLauncherShownForAssistant();   // forgets the conversation when it expired or the user wants a fresh one each time
         LeaveAiVisuals();
+        HideHelp();
+        HideRun();
         SearchBox.Text = initialQuery ?? "";   // TextChanged runs the search when the text is not empty
         PositionOnActiveMonitor();
 
@@ -191,7 +193,10 @@ public sealed partial class LauncherWindow : Window
     private void ResizeToContent()
     {
         double scale = WindowHelpers.GetScale(_hwnd);
-        double height = _aiMode ? ChatHeightDip : Items.Count > 0 ? ResultsHeightDip(Items.Count) : SearchRowDip;
+        double height = _aiMode ? ChatHeightDip
+            : _run is not null ? SearchRowDip + 1 + _runDip + FooterDip
+            : _help is not null ? SearchRowDip + 1 + _helpDip + FooterDip
+            : Items.Count > 0 ? ResultsHeightDip(Items.Count) : SearchRowDip;
         // never past the bottom of the screen: the list (or the conversation) scrolls and the footer stays in view
         AppWindow.ResizeClient(new SizeInt32((int)(WidthDip * scale), Math.Min((int)(height * scale), _maxHeight)));
     }
@@ -243,6 +248,12 @@ public sealed partial class LauncherWindow : Window
         var cts = _searchCts = new CancellationTokenSource();
         try
         {
+            if (_services.Extensions.HelpFor(text) is { } help)
+            {
+                ShowHelp(help);
+                return;
+            }
+
             // Tiny debounce: keystrokes that arrive back-to-back cancel each other before doing any work.
             if (text.Length > 0) await Task.Delay(15, cts.Token);
             var results = await _services.Search.SearchAsync(text, _services.Settings.Current.MaxResults, cts.Token);
@@ -263,6 +274,8 @@ public sealed partial class LauncherWindow : Window
     private void ShowResults(IReadOnlyList<Core.Search.SearchResult> results)
     {
         if (_aiMode) return;   // a late search must not bring the list back over the conversation
+        HideHelp();
+        HideRun();
         Items.Clear();
         foreach (var r in results)
         {
@@ -338,6 +351,11 @@ public sealed partial class LauncherWindow : Window
             OnAiKeyDown(e, ctrl, shift);
             return;
         }
+        if (!ctrl && (OnRunKeyDown(e.Key) || OnHelpKeyDown(e.Key)))
+        {
+            e.Handled = true;
+            return;
+        }
         switch (e.Key)
         {
             case (VirtualKey)188 when ctrl:   // Ctrl+,
@@ -406,6 +424,7 @@ public sealed partial class LauncherWindow : Window
     private void Execute(ResultItemViewModel vm, bool secondary)
     {
         string query = SearchBox.Text;
+        if (TryRunInForeground(vm, query, secondary)) return;
         HideLauncher();   // hide first so the launched program gets the foreground
         _executor.Run(vm.Result, query, secondary);
     }

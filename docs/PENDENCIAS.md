@@ -298,10 +298,30 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
 
 ## 6. Pequenos defeitos e ideias
+- **Extensões: execução na janela e formulários (11/12/2026, a pedido do dono; feito):** `"execution": "foreground"` mostra
+  andamento, sucesso ou erro no launcher; a ação `form` substitui prompts em console (o `done` passou a aceitar `ok` e
+  `message`). Detalhes em `docs/EXTENSOES.md`. **Verificado:** numa cópia do app, com um banco simulado: formulário com senha
+  errada e certa, execução com sucesso e com erro, `Esc`, e a senha não vai para o log. **Não verificado:** tema claro, o formulário aberto
+  pelo menu Iniciar e o campo do tipo `choice` na tela.
+- **Ajuda das extensões na busca (11/12/2026, a pedido do dono; feito):** `gatilho help` mostra o `AJUDA.md` da extensão no lugar dos
+  resultados, com rolagem, e `gatilho comando help` mostra `ajuda\<comando>.md`; detalhes em `docs/EXTENSOES.md`. O código aparece com cor e fundo, conferido na tela só no tema escuro. **Não feito:** links clicáveis, tabelas e selecionar o texto para copiar. Quem já
+  tinha instalado uma extensão incluída só ganha a ajuda dela com "Restaurar original" (o cartão passa a aparecer como "alterada").
 - **Clicar na notificação de versão nova não fazia nada (10/12/2026, relatado pelo dono; corrigido):** o ícone da bandeja ignorava o clique
   em notificações. Agora abre Configurações → Atualizações e dados. **Verificado:** num perfil isolado, enviando ao app a mensagem que o Windows
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
+- **Ideia: um "notch" com widgets no topo da tela (11/12/2026, do dono; só anotada, não começar por ora):** ao encostar o mouse no centro da borda
+  superior e deixá-lo cerca de meio segundo, um painel desce com animação, parecido com a barra que o Windows mostra ali ao arrastar uma janela.
+  Nele ficariam widgets, informações e funções.
+  - **Como faria:** o app observa a posição do mouse, sem janela invisível no topo (os cliques ali continuam normais); o painel recolhe quando o
+    mouse sai.
+  - **Cuidados:** não abrir sem querer (as abas do navegador ficam no topo: reagir só na borda, numa faixa estreita, e cancelar se houver clique),
+    não abrir com o botão do mouse pressionado (para não brigar com a barra do Windows) nem em tela cheia (jogos, vídeos, apresentações).
+  - **A testar primeiro:** o formato de notch, com as curvas junto à borda, exige transparência, mais trabalhosa no WinUI 3; um painel de cantos
+    arredondados é o caminho simples.
+  - **Conteúdo possível:** o que está tocando, com play/pause e volume; atalhos para ações, snippets e captura; últimos itens da área de
+    transferência; relógio, calendário e timer; uma "prateleira" para soltar arquivos e arrastá-los depois para outro lugar.
+  - **Primeira versão sugerida:** só o notch com a mídia e os atalhos, desligado por padrão.
 - **Captura: selecionar uma janela com um clique (10/12/2026, a pedido do dono; feito):** detalhes em `docs/CAPTURA.md`. **Não feito:** escolher uma
   parte de dentro da janela (um painel, a página no navegador), capturar o conteúdo de uma janela coberta por outra e juntar uma janela que
   passa de um monitor para o outro.
@@ -453,7 +473,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (957 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1121 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

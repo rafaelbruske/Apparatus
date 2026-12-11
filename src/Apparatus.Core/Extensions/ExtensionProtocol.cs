@@ -42,12 +42,20 @@ public sealed partial class ExtensionManifest
 
     public int TimeoutMs { get; set; } = 2000;
 
+    /// <summary>
+    /// What the launcher does while a result runs in the extension: "background" closes at once (the default, and what every
+    /// extension did before); "foreground" stays open, shows that it is running and then how it ended.
+    /// </summary>
+    public string Execution { get; set; } = "background";
+
     /// <summary>Wait this long after the last keystroke before asking (default: none for persistent, 250 for oneshot).</summary>
     public int? DebounceMs { get; set; }
 
     [JsonIgnore] public string Folder { get; set; } = "";
 
     [JsonIgnore] public bool IsPersistent => !Mode.Equals("oneshot", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore] public bool RunsInForeground => Execution.Equals("foreground", StringComparison.OrdinalIgnoreCase);
 
     [JsonIgnore] public int EffectiveDebounceMs => DebounceMs ?? (IsPersistent ? 0 : 250);
 
@@ -76,6 +84,8 @@ public sealed partial class ExtensionManifest
         if (Keyword.Length > 0 && !KeywordPattern().IsMatch(Keyword)) throw new ExtensionManifestException("“keyword” deve ter até 16 letras, números, ponto, hífen ou sublinhado, sem espaços.");
         if (!Mode.Equals("persistent", StringComparison.OrdinalIgnoreCase) && !Mode.Equals("oneshot", StringComparison.OrdinalIgnoreCase))
             throw new ExtensionManifestException("“mode” deve ser “persistent” ou “oneshot”.");
+        if (!RunsInForeground && !Execution.Equals("background", StringComparison.OrdinalIgnoreCase))
+            throw new ExtensionManifestException("“execution” deve ser “background” ou “foreground”.");
         if (TimeoutMs is < 200 or > 30000) throw new ExtensionManifestException("“timeoutMs” deve ficar entre 200 e 30000.");
         if (DebounceMs is < 0 or > 5000) throw new ExtensionManifestException("“debounceMs” deve ficar entre 0 e 5000.");
     }
@@ -103,7 +113,7 @@ internal static class ExtensionJson
     };
 }
 
-/// <summary>What happens when a result is chosen. Types: open, copy, insert, reveal, callback, none.</summary>
+/// <summary>What happens when a result is chosen. Types: open, copy, insert, reveal, callback, form, none.</summary>
 public sealed class ExtAction
 {
     public string Type { get; set; } = "callback";
@@ -111,6 +121,11 @@ public sealed class ExtAction
     public string? Text { get; set; }
     public string? Path { get; set; }
     public JsonElement? Data { get; set; }
+
+    // "form" only (see ExtForm)
+    public string? Title { get; set; }
+    public string? Button { get; set; }
+    public List<ExtField>? Fields { get; set; }
 }
 
 public sealed class ExtResult
@@ -140,6 +155,13 @@ public sealed class ExtMessage
     public string? Keyword { get; set; }
     public string? Result { get; set; }
     public JsonElement? Data { get; set; }
+
+    /// <summary>In "activate": what the user typed in a form, by field id.</summary>
+    public Dictionary<string, string>? Values { get; set; }
+
+    /// <summary>In "done": false when what was asked did not work (absent means it did).</summary>
+    public bool? Ok { get; set; }
+
     public List<ExtResult>? Results { get; set; }
     public string? Title { get; set; }
     public string? Message { get; set; }
@@ -162,6 +184,9 @@ public sealed class ExtPayload
     public string R { get; set; } = "";
     public ExtAction? A { get; set; }
     public ExtAction? Alt { get; set; }
+
+    /// <summary>What Enter (or, when <paramref name="secondary"/>, Ctrl+Enter) does. A result that does not say calls the extension back.</summary>
+    public ExtAction ActionFor(bool secondary) => (secondary ? Alt ?? A : A) ?? new ExtAction { Type = "callback" };
 
     public string ToJson() => JsonSerializer.Serialize(this, ExtensionJson.Options);
 

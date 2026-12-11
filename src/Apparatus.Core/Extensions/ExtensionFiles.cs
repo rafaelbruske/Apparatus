@@ -160,6 +160,16 @@ public static class ExtensionFiles
         }, json));
         // With a BOM: Windows PowerShell 5.1 garbles accents without it.
         File.WriteAllText(Path.Combine(folder, "main.ps1"), Template(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+        File.WriteAllText(Path.Combine(folder, ExtensionHelp.FileName), $"""
+            # {name}
+
+            Explique aqui o que a extensão faz. Este texto aparece no Apparatus quando você digita `{keyword} help`.
+
+            ## Como usar
+
+            - `{keyword}` mostra os resultados da extensão
+            - `{keyword} help` mostra esta ajuda
+            """);
         return ExtensionManifest.Load(folder);
     }
 

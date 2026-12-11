@@ -45,8 +45,17 @@ internal sealed class ExtensionProcess : IDisposable
         return (IReadOnlyList<ExtResult>?)reply.Results ?? Array.Empty<ExtResult>();
     }
 
-    public Task ActivateAsync(string resultId, System.Text.Json.JsonElement? data, CancellationToken ct) =>
-        RequestAsync(new ExtMessage { Type = "activate", Result = resultId, Data = data }, "done", ct);
+    public async Task<ExtOutcome> ActivateAsync(string resultId, System.Text.Json.JsonElement? data,
+        IReadOnlyDictionary<string, string>? values, CancellationToken ct)
+    {
+        var request = new ExtMessage
+        {
+            Type = "activate", Result = resultId, Data = data,
+            Values = values is null ? null : new Dictionary<string, string>(values),
+        };
+        var reply = await RequestAsync(request, "done", ct).ConfigureAwait(false);
+        return new ExtOutcome(reply.Ok ?? true, reply.Message?.Trim() ?? "");
+    }
 
     private Task<ExtMessage> RequestAsync(ExtMessage request, string expectedReply, CancellationToken ct) =>
         _manifest.IsPersistent ? RequestPersistentAsync(request, expectedReply, ct) : RequestOneShotAsync(request, expectedReply, ct);
@@ -221,6 +230,12 @@ internal sealed class ExtensionProcess : IDisposable
                 if (message.Type == "notify") _notify(message.Title ?? _manifest.Name, message.Message ?? "");
                 else if (message.Type == "log") AppLog.Info($"[ext {_manifest.Id}] {message.Message}");
                 else reply ??= message;
+            }
+            if (reply is null && expectedReply == "done")
+            {
+                // Ending without a "done" is fine, unless the program crashed: that must not be reported as success.
+                await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+                if (process.ExitCode != 0) throw new InvalidOperationException($"“{_manifest.Name}” terminou com erro (código {process.ExitCode}).");
             }
             return reply ?? new ExtMessage { Type = expectedReply };
         }

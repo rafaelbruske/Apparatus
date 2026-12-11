@@ -92,6 +92,7 @@ public sealed class ExtensionRunner
 {
     private readonly AppServices _services;
     private readonly DispatcherQueue _ui;
+    private ExtensionFormWindow? _form;   // one at a time
 
     public ExtensionRunner(AppServices services, DispatcherQueue ui)
     {
@@ -99,12 +100,50 @@ public sealed class ExtensionRunner
         _ui = ui;
     }
 
+    /// <summary>Calls the extension back and says how it ended. Never throws.</summary>
+    public async Task<ExtOutcome> CallAsync(ExtPayload payload, ExtAction action, IReadOnlyDictionary<string, string>? values = null)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            return await _services.Extensions.ActivateAsync(payload.E, payload.R, action.Data, cts.Token, values);
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Extension action failed: {ex.Message}");
+            return new ExtOutcome(false, ex.Message);
+        }
+    }
+
+    /// <summary>Tells by notification how a call ended, when there is no window showing it. A success with nothing to say stays quiet.</summary>
+    public void Report(string title, ExtOutcome outcome)
+    {
+        if (!outcome.Ok)
+            _services.Host.ShowBalloon("A extensão não conseguiu concluir", outcome.Message.Length > 0 ? outcome.Message : title);
+        else if (outcome.Message.Length > 0)
+            _services.Host.ShowBalloon(title, outcome.Message);
+    }
+
+    private void ShowForm(ExtPayload payload, ExtAction action)
+    {
+        if (_form is { } open)
+        {
+            open.BringForward();
+            return;
+        }
+        var name = _services.Extensions.Find(payload.E)?.Name ?? payload.E;
+        var window = new ExtensionFormWindow(ExtForm.From(action, name), values => CallAsync(payload, action, values), Report);
+        window.Closed += (_, _) => _form = null;
+        _form = window;
+        window.Open();
+    }
+
     public async void Run(string payloadJson, bool secondary, nint target)
     {
         try
         {
             var payload = ExtPayload.FromJson(payloadJson) ?? throw new InvalidOperationException("Resultado de extensão ilegível.");
-            var action = (secondary ? payload.Alt ?? payload.A : payload.A) ?? new ExtAction { Type = "callback" };
+            var action = payload.ActionFor(secondary);
 
             switch (action.Type.ToLowerInvariant())
             {
@@ -124,8 +163,11 @@ public sealed class ExtensionRunner
                         await expander.InsertPlainAsync(action.Text ?? throw new InvalidOperationException("A ação “insert” precisa de “text”."), target);
                     break;
                 case "callback":
-                    using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
-                        await _services.Extensions.ActivateAsync(payload.E, payload.R, action.Data, cts.Token);
+                    var outcome = await CallAsync(payload, action);
+                    Report(_services.Extensions.Find(payload.E)?.Name ?? payload.E, outcome);
+                    break;
+                case "form":
+                    ShowForm(payload, action);
                     break;
                 default:
                     throw new InvalidOperationException($"Ação desconhecida: “{action.Type}”.");

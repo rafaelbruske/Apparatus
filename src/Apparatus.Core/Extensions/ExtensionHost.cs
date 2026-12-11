@@ -96,6 +96,22 @@ public sealed class ExtensionHost : IDisposable
 
     public IReadOnlyList<ExtensionInfo> Enabled() => List().Where(e => e.Enabled).ToList();
 
+    /// <summary>The help page the search text asks for ("netz help", "netz versao help"), or null when it is an ordinary search.</summary>
+    public ExtensionHelpPage? HelpFor(string search)
+    {
+        foreach (var extension in Enabled())
+        {
+            var m = extension.Manifest;
+            if (m.Keyword.Length == 0 || !ExtensionsProvider.TryStripKeyword(search, m.Keyword, out string rest)) continue;
+            if (ExtensionHelp.IsRequest(rest))
+                return new ExtensionHelpPage(m.Keyword + " ", ExtensionHelp.Load(m));
+            // Without a page for that command, the words are an ordinary search and go to the extension.
+            if (ExtensionHelp.RequestedCommand(rest) is { } command && ExtensionHelp.LoadCommand(m, command) is { } blocks)
+                return new ExtensionHelpPage($"{m.Keyword} {command} ", blocks);
+        }
+        return null;
+    }
+
     // -------------------------------------------------------------- requests
 
     private ExtensionProcess ProcessFor(ExtensionManifest manifest)
@@ -111,13 +127,21 @@ public sealed class ExtensionHost : IDisposable
     public Task<IReadOnlyList<ExtResult>> QueryAsync(ExtensionManifest manifest, string query, string? keyword, CancellationToken ct) =>
         ProcessFor(manifest).QueryAsync(query, keyword, ct);
 
-    public async Task ActivateAsync(string extensionId, string resultId, JsonElement? data, CancellationToken ct)
+    public async Task<ExtOutcome> ActivateAsync(string extensionId, string resultId, JsonElement? data, CancellationToken ct,
+        IReadOnlyDictionary<string, string>? values = null)
     {
-        ExtensionManifest? manifest;
-        lock (_gate) manifest = _manifests.FirstOrDefault(m => m.Id.Equals(extensionId, StringComparison.OrdinalIgnoreCase));
-        if (manifest is null) throw new InvalidOperationException($"A extensão “{extensionId}” não está mais instalada.");
-        await ProcessFor(manifest).ActivateAsync(resultId, data, ct).ConfigureAwait(false);
+        var manifest = Find(extensionId) ?? throw new InvalidOperationException($"A extensão “{extensionId}” não está mais instalada.");
+        return await ProcessFor(manifest).ActivateAsync(resultId, data, values, ct).ConfigureAwait(false);
     }
+
+    public ExtensionManifest? Find(string extensionId)
+    {
+        lock (_gate) return _manifests.FirstOrDefault(m => m.Id.Equals(extensionId, StringComparison.OrdinalIgnoreCase));
+    }
+
+    /// <summary>Whether the launcher should stay open while this result runs: only calls to the extension have something to wait for.</summary>
+    public bool RunsInForeground(ExtPayload payload, bool secondary) =>
+        payload.ActionFor(secondary).Type.Equals("callback", StringComparison.OrdinalIgnoreCase) && Find(payload.E)?.RunsInForeground == true;
 
     /// <summary>Stops one extension's process (when it is switched off).</summary>
     public void Stop(string extensionId)
