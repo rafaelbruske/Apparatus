@@ -104,7 +104,9 @@ public sealed partial class SettingsView
 
     private void RefreshOcrLanguages()
     {
-        var languages = CaptureOcr.ListLanguages();
+        string chosen = _services.Settings.Current.CaptureOcrLanguage;
+        FillOcrLanguageBox(chosen);
+        var languages = CaptureOcr.ListLanguages(chosen);
         OcrInfo.IsOpen = false;
         if (languages.Error.Length > 0)
         {
@@ -123,13 +125,33 @@ public sealed partial class SettingsView
             OcrLanguagesText.Text = string.Join(Environment.NewLine, languages.Installed.Select(name =>
                 languages.InUse is not null && string.Equals(name, languages.InUse, StringComparison.CurrentCultureIgnoreCase)
                     ? name + " (o que será usado)"
-                    : languages.NotInProfile.Contains(name) ? name + " (instalado, mas fora da sua lista de idiomas do Windows: não é usado)" : name));
+                    : languages.NotInProfile.Contains(name) ? name + " (fora da sua lista de idiomas do Windows: só é usado se você escolher)" : name));
         }
 
         bool missing = languages.MissingFromProfile.Count > 0 && languages.Error.Length == 0;
         OcrMissingText.Visibility = missing ? Visibility.Visible : Visibility.Collapsed;
         if (missing)
             OcrMissingText.Text = "Idiomas da sua lista do Windows sem o reconhecimento de texto: " + string.Join(", ", languages.MissingFromProfile) + ".";
+    }
+
+    private void FillOcrLanguageBox(string chosen)
+    {
+        var options = CaptureOcr.Options();
+        bool before = _loading;
+        _loading = true;
+        OcrLanguageBox.Items.Clear();
+        OcrLanguageBox.Items.Add(new ComboBoxItem { Content = "Automático (idiomas do Windows)", Tag = "" });
+        foreach (var option in options) OcrLanguageBox.Items.Add(new ComboBoxItem { Content = option.Name, Tag = option.Tag });
+        string tag = OcrText.PickLanguage(chosen, options.Select(o => o.Tag));
+        OcrLanguageBox.SelectedItem = OcrLanguageBox.Items.OfType<ComboBoxItem>().First(i => (string)i.Tag == tag);
+        _loading = before;
+    }
+
+    private void OnOcrLanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading || OcrLanguageBox.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
+        _services.ApplySettings(s => s.CaptureOcrLanguage = tag);
+        RefreshOcrLanguages();
     }
 
     private void OnRefreshOcrLanguages(object sender, RoutedEventArgs e) => RefreshOcrLanguages();

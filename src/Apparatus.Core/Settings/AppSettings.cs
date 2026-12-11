@@ -130,6 +130,18 @@ public sealed class AppSettings
     /// <summary>Last annotation color, "#RRGGBB".</summary>
     public string CaptureColor { get; set; } = "#FF0000";
 
+    /// <summary>The user's own colour in the capture palette, "#RRGGBB".</summary>
+    public string CaptureCustomColor { get; set; } = "#FF4FA3";
+
+    /// <summary>Language tag the text of a capture is read in ("pt-BR"). Empty means automatic: the user's Windows languages.</summary>
+    public string CaptureOcrLanguage { get; set; } = "";
+
+    /// <summary>How strong the blur tool is, 1 to 100.</summary>
+    public int CaptureBlurStrength { get; set; } = 60;
+
+    /// <summary>The blur tool's "protect password" option: cover the area with a pattern that carries nothing of what is under it.</summary>
+    public bool CaptureBlurProtect { get; set; }
+
     /// <summary>File format of saved captures: "png" (the default, lossless) or "jpeg".</summary>
     public string CaptureFormat { get; set; } = "png";
 

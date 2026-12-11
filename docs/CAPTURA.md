@@ -15,24 +15,63 @@ planejado (veja o fim deste arquivo).
    estava sendo digitado, ele é gravado). Desmarcar a ferramenta (ou "Voltar", no modo de texto) devolve o redimensionamento e a escolha de uma área
    nova. Para escolher e para desenhar, o ponteiro é uma
    **cruz própria**, branca com contorno preto, que se destaca em qualquer fundo; mover, redimensionar e digitar usam os ponteiros do Windows.
-3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, marca-texto, texto, cor | imprimir, copiar, **copiar o texto**, salvar,
-   desfazer, fechar. Cada botão tem uma dica com o nome e o atalho (aparece 250 ms depois de o mouse parar sobre ele).
-4. Teclas: `Ctrl+C` copia, `Ctrl+T` copia o texto da imagem, `Ctrl+S` salva, `Ctrl+P` imprime, `Ctrl+Z` desfaz, `Esc` fecha.
+3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, **desfoque**, marca-texto, texto, cor, **conta-gotas** | imprimir, copiar,
+   **copiar o texto**, salvar, desfazer, fechar. Cada botão tem uma dica com o nome e o atalho (aparece 250 ms depois de o mouse parar sobre ele).
+4. Teclas: `Ctrl+C` copia, `Ctrl+T` copia o texto da imagem, `Ctrl+S` salva, `Ctrl+P` imprime, `Ctrl+Z` desfaz, `Delete` apaga o desenho selecionado,
+   `Esc` fecha (antes disso, cancela o conta-gotas, o texto sendo digitado ou o popup da cor, se houver).
 
 ### Copiar o texto da imagem (OCR)
 
-O botão com um "T" entre cantos (ou `Ctrl+T`) lê o texto da área e o **copia como texto**; a captura fecha, como no "Copiar". Se não achar texto,
+O botão com um "T" entre cantos troca a barra por: voltar | **Idioma da leitura** | **Copiar texto**. Só o "Copiar texto" lê a área e **copia como texto**;
+a captura fecha, como no "Copiar". `Ctrl+T` copia direto, no último idioma escolhido. Se não achar texto,
 a captura **continua aberta** e uma mensagem no alto da tela diz isso (uma notificação do Windows ficaria escondida atrás desta janela).
 
-- **Como lê:** pelo motor que acompanha o Windows (`Windows.Media.Ocr`), **neste computador**: a imagem não sai do PC e não há pacote novo. Usa os idiomas
-  do perfil do usuário no Windows; cada um precisa do recurso "reconhecimento óptico de caracteres" instalado (Configurações → Hora e idioma → Idioma e
-  região). Sem nenhum, a mensagem diz onde instalar.
+- **Como lê:** pelo motor que acompanha o Windows (`Windows.Media.Ocr`), **neste computador**: a imagem não sai do PC e não há pacote novo. Cada idioma
+  precisa do recurso "reconhecimento óptico de caracteres" instalado (Configurações → Hora e idioma → Idioma e região). Sem nenhum, a mensagem diz onde instalar.
+- **Idioma:** a lista mostra os idiomas com o reconhecimento instalado. "Automático" (o padrão) usa os idiomas do perfil do usuário no Windows. A escolha fica salva (`CaptureOcrLanguage`) e também
+  está na página de configurações. Se o idioma escolhido for desinstalado, volta a valer o automático (`OcrText.PickLanguage`).
 - **De onde lê:** da imagem como foi capturada, **sem os desenhos** por cima (setas, marca-texto e textos inseridos não atrapalham nem entram no resultado).
+  A exceção são as áreas **desfocadas**: elas são apagadas antes da leitura, então o texto copiado nunca entrega o que o usuário escondeu.
 - **O texto:** as palavras que o motor acha são **postas em linhas pela posição na imagem** (`OcrText.Lines`), porque o motor às vezes corta uma linha em pedaços e devolve cada pedaço à parte (num código colorido, devolveu a primeira palavra de todas as linhas juntas e depois o resto de cada uma). Colunas bem separadas ficam separadas por tabulação. Em letra de largura fixa (código, terminal) o motor também corta a palavra no ponto e no ponto e vírgula; ali só se escreve espaço onde há um espaço de verdade. Depois, sem linhas em branco nem espaços nas pontas (`OcrText.Join`, testado). Entre dois ideogramas chineses ou
   japoneses o motor põe um espaço que o texto não tem; ele é tirado. Uma área com algum lado abaixo de 40 pixels (o mínimo do motor) é ampliada por um
   número inteiro de vezes antes de ler (`OcrText.UpscaleFactor`). **Letra pequena é lida duas vezes:** se as palavras achadas têm menos de 16 px de altura (código em editor, por exemplo), a área é ampliada 2 ou 3 vezes e lida de novo, e vale a segunda leitura (`OcrText.ReadAgainFactor`); numa captura de código de 13 px isso trocou "uslng" por "using" e "Col lections" por "Collections".
-- **Na janela de configurações (página "Captura de tela"):** a seção "Copiar o texto da imagem (OCR)" explica o funcionamento, lista os **idiomas com o reconhecimento instalado** neste computador (marca o que será usado e cita os idiomas da lista do Windows que não o têm), tem o botão que abre `ms-settings:regionlanguage` (Idioma e região) e o "Atualizar lista", para reler depois de instalar um idioma. Mostra também o comando `Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"` (PowerShell como administrador) porque a tela de Idioma e região do Windows 11 **não mostra o OCR** (conferido numa captura de tela de 09/12/2026). Depois do comando o Windows pede **reinicialização** (`Reboot required: yes` no `CBS.log`) e só então o idioma aparece. O motor criado a partir dos idiomas do usuário **só usa idiomas que estão em "Idiomas preferidos"**: um idioma com OCR instalado mas fora dessa lista aparece na lista do Apparatus marcado como "não é usado" (`CaptureOcr.ListLanguages`).
-- **Fora por decisão:** nenhum atalho global próprio e nenhuma opção nova (não toma tecla do sistema nem envia dados), e nenhum OCR na captura automática.
+- **Na janela de configurações (página "Captura de tela"):** a seção "Copiar o texto da imagem (OCR)" explica o funcionamento, lista os **idiomas com o reconhecimento instalado** neste computador (marca o que será usado e cita os idiomas da lista do Windows que não o têm), tem o botão que abre `ms-settings:regionlanguage` (Idioma e região) e o "Atualizar lista", para reler depois de instalar um idioma. Mostra também o comando `Add-WindowsCapability -Online -Name "Language.OCR~~~en-US~0.0.1.0"` (PowerShell como administrador) porque a tela de Idioma e região do Windows 11 **não mostra o OCR** (conferido numa captura de tela de 09/12/2026). Depois do comando o Windows pede **reinicialização** (`Reboot required: yes` no `CBS.log`) e só então o idioma aparece. O motor criado a partir dos idiomas do usuário **só usa idiomas que estão em "Idiomas preferidos"**: um idioma com OCR instalado mas fora dessa lista só é usado se o usuário o escolher, e a página o marca assim (`CaptureOcr.ListLanguages`).
+- **Fora por decisão:** nenhum atalho global próprio (não toma tecla do sistema nem envia dados) e nenhum OCR na captura automática.
+
+### Desfoque (senhas e dados sigilosos)
+
+Arraste um retângulo sobre o que quer esconder. Ao escolher a ferramenta, a barra troca por: voltar, desfazer | **Intensidade** (1 a 100 %, padrão 60) |
+**Proteger senha**.
+
+- **O desfoque joga o detalhe fora, não só embaça.** A área é reduzida a quadrados (de 3 px em 1 %, 20 px em 60 %, 32 px em 100 %) com a cor média de
+  cada um, e a imagem é refeita só a partir dessas médias (`Redaction.Blur`). Não há como "desembaçar", mas **nas intensidades baixas ainda dá para
+  adivinhar um texto**: em 10 %, no teste, a senha ficou quase legível.
+- **Proteger senha** (`Redaction.Conceal`) é o modo para credenciais: um mosaico em que **nada vem do que está embaixo**. Os tons são inventados a partir da
+  posição de cada quadrado; só a cor de fundo é tirada da borda da área. Nem o tamanho da senha dá para deduzir. A intensidade fica desabilitada.
+- Mudar a intensidade ou a caixa também muda a área desfocada que estiver **selecionada**, para ver o efeito na hora.
+- Vale para tudo que sai da captura: copiar, salvar, imprimir e copiar o texto. A intensidade e a opção ficam lembradas (`CaptureBlurStrength`,
+  `CaptureBlurProtect`).
+
+### Conta-gotas
+
+Dois caminhos, os dois com uma **lupa** (11 × 11 pixels ampliados e o código HEX) que segue o mouse, em qualquer monitor; o clique pega a cor da imagem
+capturada, sem o escurecimento e sem os desenhos. `Esc` ou o botão direito cancelam.
+
+- **Botão do conta-gotas, na barra:** abre um popup com a amostra da cor e os códigos **HEX, RGB, HSL, HSV e CMYK**, cada um com botão de copiar, e os
+  botões "Usar para desenhar", "Pegar outra" e "Fechar". Copiar um código não fecha a captura. Com o popup aberto, e sobre a barra, o ponteiro é o normal.
+- **"Pegar cor da tela", dentro da paleta de cores:** a cor clicada vira direto a cor dos desenhos.
+
+Na paleta, ao lado desse botão, fica a **cor personalizada** (a bolinha com o lápis): um clique desenha com ela e abre um seletor (espectro e código HEX)
+para trocá-la. As cores pegas da tela para desenhar também ficam guardadas nela (`CaptureCustomColor`), para não se perderem ao trocar de cor.
+
+### Mover e apagar o que foi desenhado
+
+- Todo desenho, texto ou área desfocada ganha uma **moldura** (como a borda da área): a do último item fica visível; a dos outros aparece quando o mouse
+  passa sobre eles, em qualquer ponto (onde um está dentro do outro, a do menor).
+- **Arrastar pela borda da moldura** muda o item de lugar, com ou sem ferramenta escolhida. Só a borda conta, para dar para desenhar dentro de um
+  retângulo que já está ali. Um desfoque movido passa a esconder o que está no lugar novo.
+- **`Delete`** apaga o item selecionado; **`Ctrl+Z`** desfaz, um passo por vez, inclusive uma mudança de lugar ou uma exclusão.
+- A moldura nunca sai na imagem copiada ou salva. Não há redimensionamento de itens.
 
 ### Modo de texto
 
@@ -44,6 +83,7 @@ Ao escolher **texto**, a barra troca por: voltar, **desfazer** | negrito, itáli
 - `Ctrl+B`, `Ctrl+I` e `Ctrl+U` também valem na digitação. A caixa de edição não mostra o sublinhado; ele aparece quando o texto é confirmado.
 - Fontes: Segoe UI, Arial, Calibri, Verdana, Georgia, Times New Roman, Courier New, Consolas, Comic Sans MS e Impact; tamanhos de 12 a 72.
   As escolhas valem só durante a captura aberta; a cor é lembrada entre capturas (`CaptureColor`).
+- `Delete`, com um texto sendo digitado, apaga letras, não o item.
 
 ### Salvamento
 
@@ -99,12 +139,15 @@ Por isso, **ativar a captura do Apparatus desliga a opção do Windows** “Usar
 | Leitura da tela | `Apparatus.Native/ScreenCapture.cs` | `GdiFrameSource`: um `BitBlt` do retângulo da área virtual (pixels físicos, DPI por monitor) e `ForegroundWindowCenter` (qual monitor tem o foco). |
 | Codificação | `Apparatus.App/CaptureImage.cs` | BGRA → PNG ou JPEG (com qualidade) pelo `BitmapEncoder`. |
 | Leitura do texto | `Apparatus.App/CaptureOcr.cs`, `Apparatus.Core/Capture/OcrText.cs` | `CaptureOcr`: `OcrEngine` do Windows sobre a área (BGRA → `SoftwareBitmap`, ampliada se fina demais). `OcrText`: o fator de ampliação e a montagem do texto, puros e testados (`OcrTextTests`). |
-| Janela de seleção | `Apparatus.App/CaptureOverlayWindow.cs` | Uma janela sem borda por monitor, com a imagem congelada, seleção, anotações (XAML), as duas barras, as dicas e as ações. |
+| Janela de seleção | `Apparatus.App/CaptureOverlayWindow.cs` | Uma janela sem borda por monitor, com a imagem congelada, seleção, anotações (XAML), as barras, as dicas e as ações. As partes `.Blur`, `.Colors`, `.Items` e `.Ocr` cuidam do desfoque, do conta-gotas, de mover/apagar itens e da barra de idioma. |
+| Itens desenhados | `Apparatus.Core/Capture/AnnotationBoard.cs` | A lista dos itens, qual está selecionado, o acerto na borda da moldura, mover (sem sumir da área), apagar e o histórico do "desfazer" (testado). |
+| Desfoque e cores | `Apparatus.Core/Capture/Redaction.cs`, `ColorCodes.cs` | O desfoque, a cobertura de "proteger senha" e o apagamento antes do OCR; a cor de um pixel, a lupa e os códigos (testados, `CaptureAnnotationTests`). |
 | Serviço e sessão | `Apparatus.App/CaptureService.cs` | `CaptureService`: atalhos (ids `0xA991` e `0xA992`), ajuste do Windows, ativar/desativar, captura automática. `CaptureSession`: congela todos os monitores e abre as janelas. |
 | Configurações | `SettingsView.Capture.cs` + página `Page_capture` | Interruptor, atalhos (aceitam Print Screen sozinha), pasta, formato, qualidade, escopo, “Capturar agora”. |
 
 Configurações em `AppSettings`: `CaptureEnabled`, `CaptureHotkey` (`PrintScreen`), `CaptureColor`, `CaptureFormat` (`png`), `CaptureQuality` (90),
-`CaptureNotifyOnSave` (falso), `CaptureAutoFlash` (verdadeiro), `CaptureSaveFolder`, `CaptureQuickHotkey` (`Shift+PrintScreen`), `CaptureAutoAllMonitors` (falso).
+`CaptureNotifyOnSave` (falso), `CaptureAutoFlash` (verdadeiro), `CaptureSaveFolder`, `CaptureQuickHotkey` (`Shift+PrintScreen`), `CaptureAutoAllMonitors` (falso),
+`CaptureCustomColor` (`#FF4FA3`), `CaptureOcrLanguage` (vazio = automático), `CaptureBlurStrength` (60), `CaptureBlurProtect` (falso).
 Entram no backup como as demais. Nenhum pacote NuGet novo foi preciso: tudo usa APIs do Windows já disponíveis (GDI, WinRT de imagem, WinUI).
 
 Decisões de implementação:
@@ -129,7 +172,8 @@ Decisões de implementação:
   na tela. **Não reativar essa linha** sem medir de novo. A causa foi isolada por medição num programa fora do Apparatus; o motivo interno do Windows,
   do WinUI ou do driver não é conhecido, e só foi visto neste PC (Windows 11 26300, AMD RX 9070 XT, 3440×1440 a 160 Hz).
 - **Foco do mouse**: o `PointerReleased` aplica a última posição antes de encerrar, porque movimentos rápidos podem não gerar eventos intermediários.
-- Anotações são elementos XAML recortados pela seleção; desfazer remove o último.
+- Anotações são elementos XAML recortados pela seleção. Mover um desenho é deslocar o elemento (`TranslateTransform`); mover um desfoque é gerá-lo de
+  novo a partir do que está embaixo, em pixels inteiros arredondados para fora, para não sobrar uma linha legível na borda.
 
 ## Preparado para a gravação de tela (futuro)
 
@@ -171,6 +215,16 @@ Fora de propósito por ora: áudio e envio para a nuvem.
   captura (o normal são 6,3 ms). A janela continua do tamanho exato da tela, também depois de mandada maximizar e restaurar por programa.
   O dono testou com o mouse a mesma correção num build local e achou a seleção fluida.
   **Não verificado:** o app instalado, `Win+↑` no teclado e outro monitor ou outra placa.
+- **Desfoque, conta-gotas, mover itens e idioma do OCR (11/12/2026;** build local, perfil isolado, 2 monitores de 1920×1080 a 100 %, mouse e teclado
+  automatizados sobre uma janela de teste com dados falsos): desfoque em 60 % e em 10 %; "proteger senha"; a imagem copiada leva o desfoque e não leva a
+  moldura; "copiar texto" em inglês leu a janela **sem** a senha e o token cobertos; mover retângulo, texto e área desfocada; `Delete` e `Ctrl+Z`; lupa,
+  popup com os cinco códigos, copiar o RGB, "usar para desenhar", "pegar cor da tela" da paleta, `Esc` cancelando o conta-gotas sem fechar a captura e
+  cor pega no segundo monitor; a lista de idiomas (Automático, Inglês, Português) e a escolha aparecendo nas configurações. **Não verificado:** escala
+  acima de 100 %, salvar e imprimir com desfoque (usam a mesma imagem do copiar), mover lápis e marca-texto, a moldura ao passar o mouse num item que
+  não é o último, desfoque numa área do tamanho da tela (fluidez), a posição do popup quando a cor vem do outro monitor (ajustada depois do teste) e o
+  app instalado.
+  **Ajustes do mesmo dia, depois do teste do dono** (ponteiro normal com o popup da cor e sobre a barra, moldura ao passar em qualquer ponto do item,
+  desfoque a partir de 1 %, um botão só de OCR): compilados, com a regra da moldura testada no Core; **não vistos na tela** (o dono vai testar).
 - **Não verificado**: impressão, monitores com DPI diferente de 100 %, a tecla Print Screen sozinha com o Lightshot fechado (nos testes ele a
   segurava; foi usado `Ctrl+Alt+F8`), o instalador com o app instalado, uso apenas com teclado nas barras.
 

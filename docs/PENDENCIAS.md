@@ -167,6 +167,16 @@ ajuste do Print Screen do Windows com desfazer exato. Verificada à mão em 2 mo
   perfeito e vale conferir o texto colado**. **Código pequeno (10/12/2026):** numa imagem de 287 x 232 px com `using ...;` de ~13 px (claro no escuro), a primeira versão devolveu as palavras fora de ordem (todos os "using" juntos, depois o resto das linhas) e com "uslng"; agora as palavras são postas em linhas pela posição e a área é lida de novo ampliada 2x, e saíram as 13 linhas certas, com erros que restam do motor ("Movimentacao" certo, mas "Netz" por "NetZ", `;` e "IO" que faltam em duas linhas). Não adiantou inverter as cores nem ampliar 3x. **Seção do OCR nas configurações (10/12/2026):** explicação, lista de idiomas instalados (`OcrEngine.AvailableRecognizerLanguages`; aqui só Português (Brasil), que a prova listou certo), botão para `ms-settings:regionlanguage` e "Atualizar lista". **Não verificado:** a página na tela (layout, quebra de linha, tema claro, escala 150 %/175 %), o botão abrir mesmo as configurações, a lista com mais de um idioma, **Achado do dono, mesmo dia:** o recurso de OCR não aparece na tela de idiomas do Windows 11; o comando `Add-WindowsCapability` rodou com sucesso mas o inglês não apareceu, nem no Apparatus nem nas configurações. O `CBS.log` mostra o pacote `LanguageFeatures-OCR-en-us` instalado com "Reboot required: yes" e `C:\Windows\OCR` ainda só com `pt-br`; `OcrEngine.AvailableRecognizerLanguages` só listava pt-BR, ou seja, **falta reiniciar o Windows** (a reinicialização ainda não foi feita nem conferida). O texto da página foi corrigido (o comando é o caminho; reiniciar; o idioma também precisa estar em "Idiomas preferidos" para ser usado, e a lista agora marca os que estão fora dela). Não verificado: o inglês aparecer na lista depois de reiniciar. **Não verificado:** o botão e `Ctrl+T` na tela da captura (mouse e teclado reais), o aviso de "sem
   texto", texto de verdade da tela (fontes e antisserrilhado de outros programas), outros idiomas, escala acima de 100 % e o app instalado.
 
+- **Desfoque, conta-gotas, mover desenhos e idioma do OCR (11/12/2026, a pedido do dono; feito, branch `feature/captura-anotacoes`):** detalhes e o
+  que foi verificado em `docs/CAPTURA.md`. **Não feito:** redimensionar um item já desenhado; mudar a cor ou a espessura de um item depois de feito;
+  o conta-gotas fora da tela de captura (um comando no launcher, por exemplo). **Atenção:** o desfoque nas intensidades baixas deixa o texto quase
+  legível; para senhas vale o padrão (60 %) ou "Proteger senha". **Não verificado:** escala acima de 100 %, salvar e imprimir com desfoque, mover lápis e
+  marca-texto, desfoque numa área do tamanho da tela e o app instalado. O prompt do assistente passou a citar os recursos novos, sem medição com IA de verdade.
+  **Ajustes depois do teste do dono, mesmo dia:** ponteiro normal com o popup da cor aberto e sobre a barra; moldura ao passar em qualquer ponto do item
+  (o arraste continua pela borda); desfoque a partir de 1 %; o botão de idioma saiu e o botão do OCR abre a barra, com "Copiar texto" (`Ctrl+T` segue
+  copiando direto). **Não verificados na tela** por quem fez; o dono vai testar.
+  **Cor personalizada na paleta e ícone no "Pegar cor da tela" (11/12/2026):** compilados e com os testes passando; **não vistos na tela**.
+
 Pendências do módulo (atualizado em 25/11/2026):
 
 *Assistente de IA*
@@ -473,7 +483,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1121 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1155 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

@@ -22,7 +22,7 @@ using Path = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Apparatus.App;
 
-public enum AnnotationTool { None, Pen, Line, Arrow, Rectangle, Marker, Text }
+public enum AnnotationTool { None, Pen, Line, Arrow, Rectangle, Marker, Text, Blur }
 
 /// <summary>A Grid that can show a cursor (the protected property is not reachable from outside).</summary>
 internal sealed class CursorGrid : Grid
@@ -44,7 +44,7 @@ internal sealed class CursorGrid : Grid
 /// One frozen monitor covered by a full-screen window: the user drags a rectangle (or clicks a window to take it whole), adjusts
 /// it, draws on it and then copies, saves or prints it. The picture shown is the one grabbed before the window appeared, so nothing moves while the user decides.
 /// </summary>
-public sealed class CaptureOverlayWindow : Window
+public sealed partial class CaptureOverlayWindow : Window
 {
     private const double GrabDip = 7, HandleDip = 9, StrokeDip = 3, MarkerDip = 18, BarGap = 8;
 
@@ -86,7 +86,6 @@ public sealed class CaptureOverlayWindow : Window
     private readonly Border _toolbar = new();
     private readonly Dictionary<AnnotationTool, ToggleButton> _toolButtons = new();
     private readonly Rectangle _colorSwatch = new() { Width = 18, Height = 18, RadiusX = 3, RadiusY = 3, Stroke = new SolidColorBrush(Colors.Gray), StrokeThickness = 1 };
-    private readonly Stack<UIElement> _history = new();
     private readonly Border _notice = new();
     private readonly TextBlock _noticeText = new() { Foreground = new SolidColorBrush(Colors.White), FontSize = 14, TextWrapping = TextWrapping.Wrap, MaxWidth = 560 };
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _noticeTimer;
@@ -119,13 +118,14 @@ public sealed class CaptureOverlayWindow : Window
     private Windows.UI.Color _color;
     private bool _pointerDown;
     private bool _missedPress;                      // pressed outside the area while a tool is chosen
+    private CaptureOverlayWindow? _pickedFor;       // the click took a colour for this window, which gets the focus back
     private SelectionHandle _dragHandle;
     private Point _dragStart;
     private RectD _selectionAtDragStart;
     private bool _selecting;
     private Point _anchor;
-    private UIElement? _drawing;
-    private Point _drawStart;
+    private FrameworkElement? _drawing;
+    private Point _drawStart, _drawEnd;
     private TextBox? _textBox;
     private bool _closing;
     private bool _busy;
@@ -224,8 +224,7 @@ public sealed class CaptureOverlayWindow : Window
 
     private void BuildContent(CapturedFrame frame)
     {
-        var bitmap = new WriteableBitmap(frame.Width, frame.Height);
-        using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(frame.Bgra, 0, frame.Bgra.Length);
+        var bitmap = BitmapOf(frame.Bgra, frame.Width, frame.Height);
 
         _stage.Width = _bounds.Width;
         _stage.Height = _bounds.Height;
@@ -240,6 +239,7 @@ public sealed class CaptureOverlayWindow : Window
         _chrome.Children.Add(_frameLight);
         _chrome.Children.Add(_frameDark);
         _chrome.Children.Add(_pickFrame);
+        foreach (var line in _hoverFrame.Concat(_selectedFrame)) _chrome.Children.Add(line);
         foreach (var h in new[]
         {
             SelectionHandle.TopLeft, SelectionHandle.Top, SelectionHandle.TopRight, SelectionHandle.Right,
@@ -265,7 +265,8 @@ public sealed class CaptureOverlayWindow : Window
 
         BuildToolbar();
         _toolbar.Visibility = Visibility.Collapsed;
-        _chrome.Children.Add(_toolbar);   // the only part of the chrome that takes the pointer
+        _chrome.Children.Add(_toolbar);   // with the colour card, the only parts of the chrome that take the pointer
+        BuildColorTools();
 
         _tip.Background = new SolidColorBrush(Windows.UI.Color.FromArgb(0xF2, 0x2B, 0x2B, 0x2B));
         _tip.BorderBrush = new SolidColorBrush(Windows.UI.Color.FromArgb(0xFF, 0x55, 0x55, 0x55));
@@ -293,7 +294,11 @@ public sealed class CaptureOverlayWindow : Window
         _root.PointerPressed += OnPointerPressed;
         _root.PointerMoved += OnPointerMoved;
         _root.PointerReleased += OnPointerReleased;
-        _root.PointerCaptureLost += (_, _) => _pointerDown = false;
+        _root.PointerCaptureLost += (_, _) =>
+        {
+            _pointerDown = false;
+            EndItemDrag();
+        };
         _root.KeyDown += OnKeyDown;
         UpdateChrome();
     }
@@ -306,6 +311,8 @@ public sealed class CaptureOverlayWindow : Window
         AddTool(bar, AnnotationTool.Line, IconPath("M3,17 L17,3", filled: false), "Linha");
         AddTool(bar, AnnotationTool.Arrow, IconPath("M3,17 L17,3 M8,3 L17,3 L17,12", filled: false), "Seta");
         AddTool(bar, AnnotationTool.Rectangle, IconPath("M3,4 L17,4 L17,16 L3,16 Z", filled: false), "Retângulo");
+        AddTool(bar, AnnotationTool.Blur, IconPath("M3,3 H7.7 V7.7 H3 Z M12.3,3 H17 V7.7 H12.3 Z M7.7,7.7 H12.3 V12.3 H7.7 Z M3,12.3 H7.7 V17 H3 Z M12.3,12.3 H17 V17 H12.3 Z", filled: true),
+            "Desfoque (senhas e dados sigilosos)");
         AddTool(bar, AnnotationTool.Marker, new FontIcon { Glyph = "", FontSize = 16 }, "Marca-texto");
         AddTool(bar, AnnotationTool.Text, new FontIcon { Glyph = "", FontSize = 16 }, "Texto");
 
@@ -317,12 +324,13 @@ public sealed class CaptureOverlayWindow : Window
         };
         SetTip(colorButton, "Cor");
         bar.Children.Add(colorButton);
+        bar.Children.Add(PlainButton("\uEF3C", "Conta-gotas: ver o código de uma cor da tela", (_, _) => StartColorPick(forDrawing: false)));
 
         bar.Children.Add(Separator());
         bar.Children.Add(PlainButton("", "Imprimir (Ctrl+P)", async (_, _) => await RunAsync(PrintAsync)));
         bar.Children.Add(PlainButton("", "Copiar (Ctrl+C)", async (_, _) => await RunAsync(CopyAsync)));
         bar.Children.Add(IconButton(IconPath("M3,7 L3,3 L7,3 M13,3 L17,3 L17,7 M17,13 L17,17 L13,17 M7,17 L3,17 L3,13 M7,8 L13,8 M10,8 L10,14", filled: false),
-            "Copiar o texto da imagem (Ctrl+T)", async (_, _) => await RunAsync(CopyTextAsync)));
+            "Copiar o texto da imagem (Ctrl+T copia direto)", (_, _) => ShowOcrBar()));
         bar.Children.Add(PlainButton("", "Salvar (Ctrl+S)", async (_, _) => await RunAsync(SaveAsync)));
         bar.Children.Add(PlainButton("", "Desfazer (Ctrl+Z)", (_, _) => Undo()));
         bar.Children.Add(PlainButton("", "Fechar (Esc)", (_, _) => _session.Close()));
@@ -335,6 +343,7 @@ public sealed class CaptureOverlayWindow : Window
         _toolbar.RequestedTheme = ElementTheme.Dark;
         _mainBar = bar;
         _textBar = BuildTextBar();
+        _blurBar = BuildBlurBar();
         _toolbar.Child = _mainBar;
     }
 
@@ -544,7 +553,7 @@ public sealed class CaptureOverlayWindow : Window
     {
         var grid = new Grid { RowSpacing = 6, ColumnSpacing = 6 };
         for (int i = 0; i < 5; i++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        for (int i = 0; i < 2; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < 3; i++) grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         var flyout = new Flyout { Content = grid };
         for (int i = 0; i < Palette.Length; i++)
@@ -566,6 +575,25 @@ public sealed class CaptureOverlayWindow : Window
             Grid.SetColumn(swatch, i % 5);
             grid.Children.Add(swatch);
         }
+
+        // Third row: the user's own colour, then the eyedropper.
+        var custom = BuildCustomSwatch(flyout);
+        Grid.SetRow(custom, 2);
+        grid.Children.Add(custom);
+
+        var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        label.Children.Add(new FontIcon { Glyph = "\uEF3C", FontSize = 14 });
+        label.Children.Add(new TextBlock { Text = "Pegar cor da tela", FontSize = 12, VerticalAlignment = VerticalAlignment.Center });
+        var eyedropper = new Button { Content = label, Height = 30, Padding = new Thickness(6, 0, 6, 0), HorizontalAlignment = HorizontalAlignment.Stretch };
+        eyedropper.Click += (_, _) =>
+        {
+            flyout.Hide();
+            StartColorPick(forDrawing: true);
+        };
+        Grid.SetRow(eyedropper, 2);
+        Grid.SetColumn(eyedropper, 1);
+        Grid.SetColumnSpan(eyedropper, 4);
+        grid.Children.Add(eyedropper);
         return flyout;
     }
 
@@ -657,16 +685,22 @@ public sealed class CaptureOverlayWindow : Window
             Canvas.SetLeft(_toolbar, bx);
             Canvas.SetTop(_toolbar, by);
         }
+        else
+        {
+            HideColorCard();
+        }
+        UpdateItemFrames();
     }
 
     // ------------------------------------------------------------ pointer
 
-    private bool IsOverToolbar(object? source)
+    /// <summary>Over the toolbar or the colour card, which handle the mouse themselves.</summary>
+    private bool IsOverPanel(object? source)
     {
         var node = source as DependencyObject;
         while (node is not null)
         {
-            if (ReferenceEquals(node, _toolbar)) return true;
+            if (ReferenceEquals(node, _toolbar) || ReferenceEquals(node, _colorCard)) return true;
             node = VisualTreeHelper.GetParent(node);
         }
         return false;
@@ -674,15 +708,35 @@ public sealed class CaptureOverlayWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        if (_busy || IsOverToolbar(e.OriginalSource)) return;
+        if (_busy) return;
+        if (IsOverPanel(e.OriginalSource))
+        {
+            _session.CancelColorPick();
+            return;
+        }
         var point = e.GetCurrentPoint(_root);
-        if (!point.Properties.IsLeftButtonPressed) return;
         var p = point.Position;
+        if (_session.IsPickingColor)
+        {
+            if (point.Properties.IsLeftButtonPressed)
+            {
+                var (x, y) = PixelAt(p);
+                _pickedFor = _session.FinishColorPick(this, ScreenColor.At(_pixels, _pixelWidth, _pixelHeight, x, y), p);
+            }
+            else
+            {
+                _session.CancelColorPick();
+            }
+            return;
+        }
+        if (!point.Properties.IsLeftButtonPressed) return;
+        HideColorCard();
 
         // A click outside a text being typed finishes it first.
         if (_textBox is not null && !ReferenceEquals(e.OriginalSource, _textBox)) CommitText();
 
         var handle = HitSelection(p);
+        var item = ItemUnder(p, handle);
 
         // With a tool chosen, here or on another monitor, a press outside the area is a miss while drawing, not a new area.
         if (handle == SelectionHandle.None && _session.AnnotatingWindow is not null)
@@ -695,6 +749,13 @@ public sealed class CaptureOverlayWindow : Window
         _pointerDown = true;
         _dragStart = p;
         _selectionAtDragStart = _selection;
+
+        // The frame of something already drawn: it is taken to another place, whatever the tool.
+        if (item is not null)
+        {
+            BeginItemDrag(item);
+            return;
+        }
 
         if (handle is not (SelectionHandle.None or SelectionHandle.Inside))
         {
@@ -728,10 +789,32 @@ public sealed class CaptureOverlayWindow : Window
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         var p = e.GetCurrentPoint(_root).Position;
+        if (_session.IsPickingColor)
+        {
+            _root.SetCursor(InputSystemCursorShape.Cross);
+            if (IsOverPanel(e.OriginalSource)) HideLoupe();
+            else ShowLoupeAt(p);
+            return;
+        }
         if (!_pointerDown)
         {
-            UpdateCursor(p);
+            if (IsOverPanel(e.OriginalSource))
+            {
+                Hover(null);
+                _root.SetCursor(InputSystemCursorShape.Arrow);   // buttons are clicked, not dragged or drawn on
+            }
+            else
+            {
+                Hover(ItemHoveredAt(p));
+                UpdateCursor(p);
+            }
             OfferWindowAt(p);
+            return;
+        }
+
+        if (_grabbed is not null)
+        {
+            ContinueItemDrag(p);
             return;
         }
 
@@ -758,6 +841,13 @@ public sealed class CaptureOverlayWindow : Window
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
+        if (_pickedFor is { } owner)
+        {
+            // As after a miss: a click on another monitor moved the focus there.
+            _pickedFor = null;
+            DispatcherQueue.TryEnqueue(owner.FocusMe);
+            return;
+        }
         if (_missedPress)
         {
             // Ctrl+C, Ctrl+Z... must keep acting on the area, also after a click on another monitor (the press moved the focus there,
@@ -769,6 +859,7 @@ public sealed class CaptureOverlayWindow : Window
         if (!_pointerDown) return;
         OnPointerMoved(sender, e);   // the last position counts even if no move event came before the release
         _pointerDown = false;
+        EndItemDrag();
         _root.ReleasePointerCapture(e.Pointer);
 
         if (_drawing is not null)
@@ -798,8 +889,15 @@ public sealed class CaptureOverlayWindow : Window
 
     private void UpdateCursor(Point p)
     {
+        // Reading the codes of a colour is not drawing: the usual pointer while the card is open.
+        if (_colorCard.Visibility == Visibility.Visible)
+        {
+            _root.SetCursor(InputSystemCursorShape.Arrow);
+            return;
+        }
+
         var handle = HitSelection(p);
-        _root.SetCursor(handle switch
+        _root.SetCursor(ItemUnder(p, handle) is not null ? InputSystemCursorShape.SizeAll : handle switch
         {
             SelectionHandle.TopLeft or SelectionHandle.BottomRight => InputSystemCursorShape.SizeNorthwestSoutheast,
             SelectionHandle.TopRight or SelectionHandle.BottomLeft => InputSystemCursorShape.SizeNortheastSouthwest,
@@ -816,11 +914,18 @@ public sealed class CaptureOverlayWindow : Window
     private void SelectTool(AnnotationTool tool)
     {
         CommitText();
+        if (_tool == AnnotationTool.Blur) RememberBlur();
         _tool = tool;
         foreach (var (t, button) in _toolButtons) button.IsChecked = t == tool;
-        // The text tool has its own bar (back + font controls); every other tool uses the usual one.
+        // Text and blur have their own bar (back + their choices); every other tool uses the usual one.
+        ShowBar(tool switch { AnnotationTool.Text => _textBar, AnnotationTool.Blur => _blurBar, _ => _mainBar });
+    }
+
+    private void ShowBar(StackPanel bar)
+    {
         HideTip();
-        _toolbar.Child = tool == AnnotationTool.Text ? _textBar : _mainBar;
+        HideColorCard();
+        _toolbar.Child = bar;
         UpdateChrome();
     }
 
@@ -867,6 +972,12 @@ public sealed class CaptureOverlayWindow : Window
                 Canvas.SetTop(rect, _drawStart.Y);
                 _drawing = rect;
                 break;
+            case AnnotationTool.Blur:
+                _blurArea = new RectD(_drawStart.X, _drawStart.Y, 0, 0);
+                _drawing = new Image { Stretch = Stretch.Fill, IsHitTestVisible = false, Width = 0, Height = 0 };
+                Canvas.SetLeft(_drawing, _drawStart.X);
+                Canvas.SetTop(_drawing, _drawStart.Y);
+                break;
             case AnnotationTool.Text:
                 _pointerDown = false;
                 _root.ReleasePointerCaptures();   // the text box must be able to take the keyboard
@@ -879,6 +990,7 @@ public sealed class CaptureOverlayWindow : Window
     private void ContinueDraw(Point raw)
     {
         var p = Clamp(raw);
+        _drawEnd = p;
         switch (_drawing)
         {
             case Polyline pen: pen.Points.Add(p); break;
@@ -890,6 +1002,11 @@ public sealed class CaptureOverlayWindow : Window
                 Canvas.SetTop(rect, r.Y);
                 rect.Width = r.Width;
                 rect.Height = r.Height;
+                break;
+            case Image blur:
+                _blurArea = RectD.FromCorners(_drawStart.X, _drawStart.Y, p.X, p.Y);
+                PaintBlur(blur, _blurArea, CurrentBlur);
+                ShowFrame(_selectedFrame, _blurArea);   // over a plain background the blur itself cannot be seen
                 break;
         }
     }
@@ -906,10 +1023,46 @@ public sealed class CaptureOverlayWindow : Window
             Polyline pen => pen.Points.Count < 2,
             Line line => Math.Abs(line.X2 - line.X1) < 1 && Math.Abs(line.Y2 - line.Y1) < 1,
             Rectangle rect => rect.Width < 2 && rect.Height < 2,
+            Path => Math.Abs(_drawEnd.X - _drawStart.X) < 2 && Math.Abs(_drawEnd.Y - _drawStart.Y) < 2,
+            Image => _blurArea.Width < 2 || _blurArea.Height < 2,
             _ => false,
         };
-        if (empty) _ink.Children.Remove(shape);
-        else _history.Push(shape);
+        if (empty)
+        {
+            _ink.Children.Remove(shape);
+            UpdateItemFrames();
+            return;
+        }
+
+        if (shape is Image)
+        {
+            Keep(shape, _blurArea, CurrentBlur);
+            RememberBlur();
+        }
+        else
+        {
+            Keep(shape, BoundsOf(shape));
+        }
+    }
+
+    /// <summary>The rectangle a finished drawing takes up, for its frame.</summary>
+    private RectD BoundsOf(FrameworkElement shape)
+    {
+        switch (shape)
+        {
+            case Polyline pen:
+                return AnnotationBoard.StrokeBounds(pen.Points.Select(p => (p.X, p.Y)), pen.StrokeThickness);
+            case Line line:
+                return AnnotationBoard.StrokeBounds(new[] { (line.X1, line.Y1), (line.X2, line.Y2) }, line.StrokeThickness);
+            case Path:   // the arrow
+                var (left, right) = ArrowGeometry.Barbs(_drawStart.X, _drawStart.Y, _drawEnd.X, _drawEnd.Y, StrokeDip);
+                return AnnotationBoard.StrokeBounds(new[] { (_drawStart.X, _drawStart.Y), (_drawEnd.X, _drawEnd.Y), left, right }, StrokeDip);
+            case Rectangle rect:
+                return new RectD(Canvas.GetLeft(rect), Canvas.GetTop(rect), rect.Width, rect.Height);
+            default:
+                shape.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+                return new RectD(Canvas.GetLeft(shape), Canvas.GetTop(shape), shape.DesiredSize.Width, shape.DesiredSize.Height);
+        }
     }
 
     private static Geometry ArrowData(Point from, Point to)
@@ -972,7 +1125,7 @@ public sealed class CaptureOverlayWindow : Window
         Canvas.SetLeft(label, Canvas.GetLeft(box) + 3);
         Canvas.SetTop(label, Canvas.GetTop(box) + 3);
         _ink.Children.Add(label);
-        _history.Push(label);
+        Keep(label, BoundsOf(label));
         _root.Focus(FocusState.Programmatic);
     }
 
@@ -982,17 +1135,6 @@ public sealed class CaptureOverlayWindow : Window
         _ink.Children.Remove(_textBox);
         _textBox = null;
         _root.Focus(FocusState.Programmatic);
-    }
-
-    /// <summary>Takes back the last thing: the text still being typed, or else the last drawing or text that was inserted.</summary>
-    private void Undo()
-    {
-        if (_textBox is not null)
-        {
-            CancelText();
-            return;
-        }
-        if (_history.Count > 0) _ink.Children.Remove(_history.Pop());
     }
 
     // --------------------------------------------------------------- keys
@@ -1014,10 +1156,13 @@ public sealed class CaptureOverlayWindow : Window
         if (e.Key == VirtualKey.Escape)
         {
             e.Handled = true;
-            if (_textBox is not null) CancelText();
+            if (_session.IsPickingColor) _session.CancelColorPick();
+            else if (_textBox is not null) CancelText();
+            else if (_colorCard.Visibility == Visibility.Visible) HideColorCard();
             else _session.Close();
         }
         else if (ctrl && e.Key == VirtualKey.Z) { e.Handled = true; Undo(); }
+        else if (e.Key == VirtualKey.Delete && _textBox is null) { e.Handled = true; DeleteSelected(); }
         else if (ctrl && e.Key == VirtualKey.C && _textBox is null) { e.Handled = true; await RunAsync(CopyAsync); }
         else if (ctrl && e.Key == VirtualKey.T && _textBox is null) { e.Handled = true; await RunAsync(CopyTextAsync); }
         else if (ctrl && e.Key == VirtualKey.S) { e.Handled = true; await RunAsync(SaveAsync); }
@@ -1089,14 +1234,14 @@ public sealed class CaptureOverlayWindow : Window
 
     /// <summary>
     /// Copies the text found in the selected area. It is read from the picture as it was grabbed, so drawings and highlights on top
-    /// do not disturb it. When nothing is found the capture stays open and says why.
+    /// do not disturb it; what was blurred is left out. When nothing is found the capture stays open and says why.
     /// </summary>
     private async Task<bool> CopyTextAsync()
     {
         CommitText();   // a text box left open would hold the keyboard
-        var area = CropSelection(_pixels);
+        var area = CropSelection(PictureWithoutHidden());
         ShowNotice("Lendo o texto…", autoHide: false);
-        var outcome = await CaptureOcr.RecognizeAsync(area.Bgra, area.Width, area.Height);
+        var outcome = await CaptureOcr.RecognizeAsync(area.Bgra, area.Width, area.Height, _session.Services.Settings.Current.CaptureOcrLanguage);
         if (!outcome.Found)
         {
             ShowNotice(outcome.Message, autoHide: true);
