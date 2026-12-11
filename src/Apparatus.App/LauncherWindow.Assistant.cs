@@ -52,6 +52,8 @@ public sealed partial class LauncherWindow
         if (_aiMode) return;
         _aiMode = true;
         _searchCts?.Cancel();
+        HideHelp();
+        HideRun();
 
         Divider.Visibility = Visibility.Visible;
         ResultsList.Visibility = Visibility.Collapsed;
