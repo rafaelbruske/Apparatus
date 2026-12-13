@@ -15,7 +15,7 @@ public enum SyncChoice
 /// <summary>What was in the folder at one moment, already read and opened.</summary>
 public sealed class SyncSnapshot
 {
-    internal string Folder = "";
+    internal string Storage = "";
     internal readonly List<SyncDeviceFile> Others = new();
     /// <summary>Encrypted files this computer cannot open.</summary>
     internal int Locked;
@@ -28,9 +28,9 @@ public sealed class SyncSnapshot
 }
 
 /// <summary>
-/// Sync through a folder that a cloud program already carries between computers. Each computer writes only its own file
-/// (<c>ApparatusSync/&lt;device&gt;.apsync</c>) with everything it knows, and reads the others'. Nothing is lost by computers
-/// writing at once, and dates are never used to decide.
+/// Sync through a shared storage (<see cref="ISyncStorage"/>): a folder that a cloud program already carries between computers,
+/// or a cloud service. Each computer writes only its own file with everything it knows, and reads the others'. Nothing is lost
+/// by computers writing at once, and dates are never used to decide.
 /// </summary>
 /// <remarks>
 /// Thread-safe. <see cref="Read"/> and <see cref="Publish"/> touch files and derive keys, so they belong off the UI thread;
@@ -48,7 +48,7 @@ public sealed class SyncEngine
 
     private readonly SyncLocalData _local;
     private readonly SyncPasswordStore _password;
-    private readonly Func<string?> _folder;
+    private readonly Func<ISyncStorage?> _storage;
     private readonly string _stateFile;
     private readonly string _machine;
     private readonly int _iterations;
@@ -63,13 +63,14 @@ public sealed class SyncEngine
     private bool _mayPublish;
     private bool _deletionConfirmed;
 
+    /// <param name="storage">Where the files are now; null while sync is off.</param>
     /// <param name="beforeChange">Called before received changes alter or delete local data: the moment for a safety copy.</param>
-    public SyncEngine(SyncLocalData local, SyncPasswordStore password, Func<string?> folder, string stateFile,
+    public SyncEngine(SyncLocalData local, SyncPasswordStore password, Func<ISyncStorage?> storage, string stateFile,
         Action? beforeChange = null, string? machineName = null, int iterations = BackupCipher.DefaultIterations)
     {
         _local = local;
         _password = password;
-        _folder = folder;
+        _storage = storage;
         _stateFile = stateFile;
         _beforeChange = beforeChange;
         _machine = machineName ?? Environment.MachineName;
@@ -77,6 +78,16 @@ public sealed class SyncEngine
         _state = SyncState.Load(stateFile, _machine);
         _merge = new SyncMerge(local, _state, _machine);
     }
+
+    /// <summary>Sync through a folder.</summary>
+    public SyncEngine(SyncLocalData local, SyncPasswordStore password, Func<string?> folder, string stateFile,
+        Action? beforeChange = null, string? machineName = null, int iterations = BackupCipher.DefaultIterations)
+        : this(local, password, () => folder() is { Length: > 0 } f ? new FolderSyncStorage(f) : null, stateFile,
+            beforeChange, machineName, iterations)
+    {
+    }
+
+    private string StorageId() => _storage()?.Id ?? "";
 
     public bool EncryptionEnabled => _password.IsEnabled;
 
@@ -92,8 +103,9 @@ public sealed class SyncEngine
 
     public SyncSnapshot Read()
     {
-        var snapshot = new SyncSnapshot { Folder = _folder() ?? "" };
-        if (snapshot.Folder.Length == 0) return snapshot;
+        var storage = _storage();
+        var snapshot = new SyncSnapshot { Storage = storage?.Id ?? "" };
+        if (storage is null) return snapshot;
         BackupCipher? cipher;
         string own;
         lock (_gate)
@@ -102,14 +114,15 @@ public sealed class SyncEngine
             own = _state.DeviceId;
         }
         snapshot.PasswordUnreadable = _password.IsEnabled && cipher is null;
-        snapshot.OldFormatFile = File.Exists(Path.Combine(snapshot.Folder, OldFileName));
 
-        foreach (var (name, path) in DeviceFiles(snapshot.Folder))
+        var files = storage.List();
+        snapshot.OldFormatFile = storage.HasOldFile;
+        foreach (var stored in files)
         {
-            if (name == own) continue;
+            if (stored.DeviceId == own) continue;
             try
             {
-                byte[] data = ReadShared(path);
+                byte[] data = storage.Read(stored);
                 if (BackupCipher.IsEncrypted(data))
                 {
                     if (cipher is null || Open(cipher, data) is not { } plain)
@@ -121,7 +134,7 @@ public sealed class SyncEngine
                 }
                 else if (_password.IsEnabled)
                 {
-                    snapshot.Unprotected++;   // anyone with access to the folder could have written it
+                    snapshot.Unprotected++;   // anyone with access to the storage could have written it
                     continue;
                 }
 
@@ -137,21 +150,6 @@ public sealed class SyncEngine
             }
         }
         return snapshot;
-    }
-
-    private static IEnumerable<(string Name, string Path)> DeviceFiles(string folder)
-    {
-        var directory = Path.Combine(folder, FolderName);
-        if (!Directory.Exists(directory)) return Array.Empty<(string, string)>();
-        return Directory.GetFiles(directory, "*" + Extension).Select(p => (Path.GetFileNameWithoutExtension(p), p)).ToList();
-    }
-
-    private static byte[] ReadShared(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var copy = new MemoryStream();
-        stream.CopyTo(copy);
-        return copy.ToArray();
     }
 
     /// <summary>The clear bytes, or null when the password does not open the file. Kept, because deriving a key is slow on purpose.</summary>
@@ -181,16 +179,18 @@ public sealed class SyncEngine
         {
             _last = snapshot;
             _mayPublish = false;
-            if (snapshot.Folder.Length == 0 || snapshot.Folder != _folder()) return new(SyncOutcome.Off);
-            if (!_state.Folder.Equals(snapshot.Folder, StringComparison.OrdinalIgnoreCase))
+            if (snapshot.Storage.Length == 0 || snapshot.Storage != StorageId()) return new(SyncOutcome.Off);
+            if (!_state.Folder.Equals(snapshot.Storage, StringComparison.OrdinalIgnoreCase))
             {
-                _state.Folder = snapshot.Folder;
+                _state.Folder = snapshot.Storage;
                 _state.Joined = false;
                 _state.Published = "";
             }
             if (snapshot.PasswordUnreadable || (!_password.IsEnabled && snapshot.Locked > 0)) return Report(SyncOutcome.NeedsPassword);
             if (!_state.Joined && !join && snapshot.Others.Count + snapshot.Locked > 0)
                 return Report(snapshot.Others.Count == 0 ? SyncOutcome.NeedsPassword : SyncOutcome.NeedsJoin);
+            // Files that are there but cannot be read yet must not pass for an empty storage, which would be joined without asking.
+            if (!_state.Joined && !join && snapshot.Unreadable + snapshot.Newer > 0) return Report(SyncOutcome.Failed);
             _state.Joined = true;
 
             if (HeldDeletion() is { } held) return held;
@@ -228,7 +228,7 @@ public sealed class SyncEngine
             notices.Add($"{_last.Locked} computador(es) usam outra senha. Digite a mesma senha em todos.");
         if (_last.Unprotected > 0)
             notices.Add($"{_last.Unprotected} arquivo(s) sem criptografia foram ignorados. Digite a senha nesse(s) computador(es).");
-        if (_last.Unreadable > 0) notices.Add($"{_last.Unreadable} arquivo(s) da pasta ainda não puderam ser lidos.");
+        if (_last.Unreadable > 0) notices.Add($"{_last.Unreadable} arquivo(s) da sincronização ainda não puderam ser lidos.");
         if (_last.Newer > 0) notices.Add("Há um computador com uma versão mais nova do Apparatus. Atualize este.");
         if (_last.OldFormatFile && _last.Others.Count == 0)
             notices.Add($"A pasta tem um arquivo do formato antigo ({OldFileName}), que não é mais atualizado. Para trazer o que está nele, use “Importar backup…”.");
@@ -326,19 +326,20 @@ public sealed class SyncEngine
     {
         lock (_writing)
         {
+            var storage = _storage();
             byte[] json;
             BackupCipher? cipher;
-            string path, hash;
+            string device, hash;
             lock (_gate)
             {
-                if (!_mayPublish || _state.Folder != _folder()) return false;
+                if (storage is null || !_mayPublish || _state.Folder != storage.Id) return false;
                 cipher = Cipher();
                 if (_password.IsEnabled && cipher is null) return false;   // never in clear text by accident
-                (json, path) = OwnFile();
+                (json, device) = OwnFile();
                 hash = Hash(json, cipher);
-                if (hash == _state.Published && File.Exists(path)) return false;
+                if (hash == _state.Published && storage.Contains(device)) return false;
             }
-            Write(path, json, cipher);
+            storage.Write(device, cipher is null ? json : cipher.Encrypt(json));
             lock (_gate)
             {
                 _state.Published = hash;
@@ -348,7 +349,7 @@ public sealed class SyncEngine
         }
     }
 
-    private (byte[] Json, string Path) OwnFile()
+    private (byte[] Json, string Device) OwnFile()
     {
         var file = new SyncDeviceFile
         {
@@ -365,18 +366,10 @@ public sealed class SyncEngine
                 })
                 .ToList(),
         };
-        return (JsonSerializer.SerializeToUtf8Bytes(file, FileJson), Path.Combine(_state.Folder, FolderName, _state.DeviceId + Extension));
+        return (JsonSerializer.SerializeToUtf8Bytes(file, FileJson), _state.DeviceId);
     }
 
     private static string Hash(byte[] json, BackupCipher? cipher) => Convert.ToHexString(SHA256.HashData(json)) + (cipher is null ? "" : "+");
-
-    private static void Write(string path, byte[] json, BackupCipher? cipher)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + ".tmp";
-        File.WriteAllBytes(temp, cipher is null ? json : cipher.Encrypt(json));
-        File.Move(temp, path, overwrite: true);
-    }
 
     // -------------------------------------------------------------- encryption
 
@@ -387,19 +380,23 @@ public sealed class SyncEngine
             return new(false, $"A senha precisa ter ao menos {BackupCipher.MinPasswordLength} caracteres.");
 
         lock (_writing)
-        lock (_gate)
         {
             var cipher = new BackupCipher(password, _iterations);
             var others = EncryptedFiles();
+            BackupCipher? current;
+            lock (_gate) current = Cipher();
             bool opensOthers = others.Any(data => Open(cipher, data) is not null);
-            if (others.Count > 0 && !opensOthers && !(Cipher() is { } current && others.Any(data => Open(current, data) is not null)))
-                return new(false, "Essa senha não abre os arquivos da pasta. Use a mesma senha dos outros computadores.");
+            if (others.Count > 0 && !opensOthers && !(current is not null && others.Any(data => Open(current, data) is not null)))
+                return new(false, "Essa senha não abre os arquivos da sincronização. Use a mesma senha dos outros computadores.");
 
-            // The file first, the saved password after: if the folder cannot be written, nothing changes.
+            // The file first, the saved password after: if the storage cannot be written, nothing changes.
             RewriteOwnFile(cipher);
-            _password.Set(password);
-            _cipher = null;
-            return new(true, opensOthers ? "Senha aceita: ela abre os arquivos da pasta."
+            lock (_gate)
+            {
+                _password.Set(password);
+                _cipher = null;
+            }
+            return new(true, opensOthers ? "Senha aceita: ela abre os arquivos da sincronização."
                 : "Senha guardada. Digite a mesma senha nos outros computadores.");
         }
     }
@@ -408,12 +405,14 @@ public sealed class SyncEngine
     public SyncPasswordResult RemovePassword()
     {
         lock (_writing)
-        lock (_gate)
         {
             if (!_password.IsEnabled) return new(true, "A criptografia já está desligada.");
             RewriteOwnFile(null);
-            _password.Clear();
-            _cipher = null;
+            lock (_gate)
+            {
+                _password.Clear();
+                _cipher = null;
+            }
             return new(true, "Criptografia desligada neste computador. Desligue nos outros também: os que têm senha passam a ignorar o arquivo dele.");
         }
     }
@@ -421,13 +420,15 @@ public sealed class SyncEngine
     private List<byte[]> EncryptedFiles()
     {
         var files = new List<byte[]>();
-        if (_folder() is not { Length: > 0 } folder) return files;
-        foreach (var (name, path) in DeviceFiles(folder))
+        if (_storage() is not { } storage) return files;
+        string own;
+        lock (_gate) own = _state.DeviceId;
+        foreach (var stored in storage.List())
         {
-            if (name == _state.DeviceId) continue;
+            if (stored.DeviceId == own) continue;
             try
             {
-                var data = ReadShared(path);
+                var data = storage.Read(stored);
                 if (BackupCipher.IsEncrypted(data)) files.Add(data);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -438,13 +439,23 @@ public sealed class SyncEngine
         return files;
     }
 
+    /// <summary>Rewrites this computer's file with another protection. The caller holds <c>_writing</c>.</summary>
     private void RewriteOwnFile(BackupCipher? cipher)
     {
-        if (_folder() is not { Length: > 0 } folder || !_state.Folder.Equals(folder, StringComparison.OrdinalIgnoreCase) || !_state.Joined) return;
-        var (json, path) = OwnFile();
-        Write(path, json, cipher);
-        _state.Published = Hash(json, cipher);
-        _state.Save(_stateFile);
+        if (_storage() is not { } storage) return;
+        byte[] json;
+        string device;
+        lock (_gate)
+        {
+            if (!_state.Folder.Equals(storage.Id, StringComparison.OrdinalIgnoreCase) || !_state.Joined) return;
+            (json, device) = OwnFile();
+        }
+        storage.Write(device, cipher is null ? json : cipher.Encrypt(json));
+        lock (_gate)
+        {
+            _state.Published = Hash(json, cipher);
+            _state.Save(_stateFile);
+        }
     }
 
     private BackupCipher? Cipher()

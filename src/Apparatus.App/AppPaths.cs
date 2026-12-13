@@ -58,6 +58,9 @@ public static class AppPaths
     /// <summary>The Windows-protected password of the sync folder; existing means the folder file is written encrypted.</summary>
     public static string SyncPasswordFile => Path.Combine(Local, "sync.key");
 
+    /// <summary>The Windows-protected Google account of the sync (tokens). Local, never part of a backup or of what is synced.</summary>
+    public static string GoogleAccountFile => Path.Combine(Local, "google.key");
+
     /// <summary>The Windows-protected key that encrypts the clipboard history.</summary>
     public static string ClipboardKeyFile => Path.Combine(Local, "clipboard.key");
 

@@ -1,6 +1,7 @@
 using Apparatus.Core;
 using Apparatus.Core.Backup;
 using Apparatus.Core.Sync;
+using Apparatus.Core.Sync.Google;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -27,11 +28,14 @@ public sealed partial class SettingsView
     {
         var sync = _services.Sync;
         string? folder = sync.Folder;
-        var report = folder is null ? new SyncReport(SyncOutcome.Off) : sync.Report;
-        SyncFolderText.Text = folder ?? "Desligada.";
-        SyncOffButton.IsEnabled = folder is not null;
-        SyncNowButton.IsEnabled = folder is not null;
-        SyncStatusText.Text = folder is null ? "" : sync.Status;
+        var report = sync.IsActive ? sync.Report : new SyncReport(SyncOutcome.Off);
+        SyncFolderText.Text = folder
+            ?? (sync.UsesGoogle ? sync.GoogleEmail.Length > 0 ? $"Google Drive ({sync.GoogleEmail})" : "Google Drive" : "Desligada.");
+        SyncGoogleButton.Content = report.Outcome == SyncOutcome.NeedsSignIn ? "Reconectar ao Google Drive…" : "Google Drive…";
+        SyncGoogleButton.IsEnabled = !sync.UsesGoogle || report.Outcome == SyncOutcome.NeedsSignIn;
+        SyncOffButton.IsEnabled = sync.IsActive;
+        SyncNowButton.IsEnabled = sync.IsActive;
+        SyncStatusText.Text = sync.IsActive ? sync.Status : "";
 
         SyncJoinPanel.Visibility = Show(report.Outcome == SyncOutcome.NeedsJoin);
         SyncDeletionPanel.Visibility = Show(report.Outcome == SyncOutcome.MassDeletion);
@@ -46,10 +50,10 @@ public sealed partial class SettingsView
         SyncPasswordButton.Content = locked ? "Digitar senha…" : on ? "Trocar senha…" : "Definir senha…";
         SyncPasswordOffButton.IsEnabled = on;
         SyncCryptoText.Text = locked
-            ? "Os arquivos da pasta são criptografados. Digite a senha usada nos outros computadores."
+            ? "Os arquivos da sincronização são criptografados. Digite a senha usada nos outros computadores."
             : on
                 ? "Ligada: o arquivo deste computador é gravado criptografado, e arquivos sem criptografia são ignorados. O backup que você exporta à mão não é criptografado."
-                : "Desligada: os arquivos da pasta podem ser lidos por quem tiver acesso a ela ou à conta de nuvem.";
+                : "Desligada: os arquivos da sincronização podem ser lidos por quem tiver acesso à pasta ou à conta de nuvem.";
     }
 
     private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
@@ -277,44 +281,19 @@ public sealed partial class SettingsView
             if (folder is null) return;
 
             // Asked before anything is written: a cloud service may keep old versions of a clear-text file.
-            string? password = null;
             var existing = Path.Combine(folder.Path, SyncEngine.FolderName);
             bool empty = !Directory.Exists(existing) || Directory.GetFiles(existing, "*" + SyncEngine.Extension).Length == 0;
-            if (!_services.Sync.EncryptionEnabled && empty)
-            {
-                var ask = new ContentDialog
-                {
-                    Title = "Proteger os arquivos com uma senha?",
-                    Content = new TextBlock
-                    {
-                        Text = "Com senha, os arquivos da pasta são criptografados: quem tiver acesso à pasta ou à conta de nuvem não lê seus snippets e ações. Você digita a mesma senha nos outros computadores.",
-                        TextWrapping = TextWrapping.Wrap,
-                    },
-                    PrimaryButtonText = "Definir senha…",
-                    SecondaryButtonText = "Sem criptografia",
-                    CloseButtonText = "Cancelar",
-                    DefaultButton = ContentDialogButton.Primary,
-                    XamlRoot = Content.XamlRoot,
-                };
-                var choice = await ask.ShowAsync();
-                if (choice == ContentDialogResult.None) return;
-                if (choice == ContentDialogResult.Primary)
-                {
-                    password = await AskNewPasswordAsync(confirm: true, apply: null);
-                    if (password is null) return;
-                }
-            }
+            var (proceed, password) = await OfferPasswordAsync(empty);
+            if (!proceed) return;
 
             if (password is not null)
             {
-                // The password is saved with no folder set: if saving fails, nothing is ever written in clear text.
-                _services.ApplySettings(s => s.SyncFolder = "");
+                // The password is saved with sync off: if saving fails, nothing is ever written in clear text.
+                _services.Sync.TurnOff();
                 await Task.Run(() => _services.Sync.SetPassword(password));
             }
-            _services.ApplySettings(s => s.SyncFolder = folder.Path);
-            await _services.Sync.SyncNowAsync();
-            if (_services.Sync.Report.Outcome == SyncOutcome.NeedsJoin) await ConfirmJoinAsync();
-            RefreshSyncCard();
+            _services.Sync.UseFolder(folder.Path);
+            await StartSyncAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -322,14 +301,136 @@ public sealed partial class SettingsView
         }
     }
 
+    /// <summary>For a place nobody wrote to yet: with a password or not? Proceed is false when the user gave up.</summary>
+    private async Task<(bool Proceed, string? Password)> OfferPasswordAsync(bool empty)
+    {
+        if (_services.Sync.EncryptionEnabled || !empty) return (true, null);
+        var ask = new ContentDialog
+        {
+            Title = "Proteger os arquivos com uma senha?",
+            Content = new TextBlock
+            {
+                Text = "Com senha, os arquivos são criptografados: quem tiver acesso à pasta ou à conta de nuvem não lê seus snippets e ações. Você digita a mesma senha nos outros computadores.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Definir senha…",
+            SecondaryButtonText = "Sem criptografia",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Content.XamlRoot,
+        };
+        var choice = await ask.ShowAsync();
+        if (choice == ContentDialogResult.None) return (false, null);
+        if (choice == ContentDialogResult.Secondary) return (true, null);
+        var password = await AskNewPasswordAsync(confirm: true, apply: null);
+        return (password is not null, password);
+    }
+
+    private async Task StartSyncAsync()
+    {
+        await _services.Sync.SyncNowAsync();
+        if (_services.Sync.Report.Outcome == SyncOutcome.NeedsJoin) await ConfirmJoinAsync();
+        RefreshSyncCard();
+    }
+
+    // ---------------------------------------------------------- Google Drive
+
+    private async void OnSyncGoogle(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (await ChooseGoogleClientAsync() is not { } client) return;
+            if (await SignInWithGoogleAsync(client) is not { } account) return;
+
+            bool empty = !await _services.Sync.GoogleHasDataAsync(account);
+            var (proceed, password) = await OfferPasswordAsync(empty);
+            if (!proceed) return;
+            if (password is not null)
+            {
+                _services.Sync.TurnOff();
+                await Task.Run(() => _services.Sync.SetPassword(password));
+            }
+            _services.Sync.UseGoogle(account);
+            await StartSyncAsync();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            ShowBackup("Não foi possível conectar ao Google Drive", ex.Message, InfoBarSeverity.Error);
+            RefreshSyncCard();
+        }
+    }
+
+    /// <summary>The application's identity: the one kept, or the file downloaded from Google Cloud. Null: cancelled.</summary>
+    private async Task<GoogleClient?> ChooseGoogleClientAsync()
+    {
+        var saved = _services.Sync.SavedGoogleClient;
+        var dialog = new ContentDialog
+        {
+            Title = "Conectar ao Google Drive",
+            Content = new TextBlock
+            {
+                Text = "O Apparatus guarda os dados da sincronização numa pasta própria e oculta do seu Drive; ele não enxerga os seus outros arquivos. "
+                    + "O navegador abre para você entrar e permitir o acesso.\n\n"
+                    + (saved is null
+                        ? "É preciso o arquivo de credenciais (client_secret_….json) de um “App para computador” criado no Google Cloud Console. O passo a passo está em docs/SINCRONIZACAO.md."
+                        : "A credencial do aplicativo escolhida antes continua guardada neste computador."),
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = saved is null ? "Escolher arquivo…" : "Entrar com o Google",
+            SecondaryButtonText = saved is null ? "" : "Outro arquivo…",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = Content.XamlRoot,
+        };
+        var choice = await dialog.ShowAsync();
+        if (choice == ContentDialogResult.None) return null;
+        if (choice == ContentDialogResult.Primary && saved is not null) return saved;
+
+        var picker = new FileOpenPicker();
+        InitializeWithWindow.Initialize(picker, _hwnd);
+        picker.FileTypeFilter.Add(".json");
+        var file = await picker.PickSingleFileAsync();
+        return file is null ? null : GoogleClient.Parse(await File.ReadAllTextAsync(file.Path));
+    }
+
+    /// <summary>Waits for the browser behind a dialog that can be cancelled. Null: cancelled or no answer.</summary>
+    private async Task<GoogleAccount?> SignInWithGoogleAsync(GoogleClient client)
+    {
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        var waiting = new ContentDialog
+        {
+            Title = "Aguardando o navegador…",
+            Content = new TextBlock { Text = "Entre na sua conta do Google e permita o acesso. Depois volte aqui.", TextWrapping = TextWrapping.Wrap },
+            CloseButtonText = "Cancelar",
+            XamlRoot = Content.XamlRoot,
+        };
+        var shown = waiting.ShowAsync();
+        try
+        {
+            var signIn = _services.Sync.SignInGoogleAsync(client, cancel.Token);
+            if (await Task.WhenAny(signIn, shown.AsTask()) != signIn) cancel.Cancel();
+            return await signIn;
+        }
+        catch (OperationCanceledException)
+        {
+            return null;
+        }
+        finally
+        {
+            waiting.Hide();
+            try { await shown; }
+            catch (OperationCanceledException) { }
+        }
+    }
+
     private async Task ConfirmJoinAsync()
     {
         var dialog = new ContentDialog
         {
-            Title = "Combinar com os dados da pasta?",
+            Title = "Combinar com os dados que já existem?",
             Content = new TextBlock
             {
-                Text = $"A pasta tem dados de {string.Join(", ", _services.Sync.Report.Devices)}. Os snippets e ações dos dois lados são juntados; "
+                Text = $"{_services.Sync.Place} tem dados de {string.Join(", ", _services.Sync.Report.Devices)}. Os snippets e ações dos dois lados são juntados; "
                     + "onde houver diferença, você escolhe. Daí em diante as alterações (inclusive exclusões) passam de um computador para o outro sozinhas. "
                     + "Uma cópia de segurança deste computador é feita antes.",
                 TextWrapping = TextWrapping.Wrap,
@@ -364,7 +465,7 @@ public sealed partial class SettingsView
 
     private void OnSyncOff(object sender, RoutedEventArgs e)
     {
-        _services.ApplySettings(s => s.SyncFolder = "");
+        _services.Sync.TurnOff();
         RefreshSyncCard();
     }
 
@@ -409,7 +510,7 @@ public sealed partial class SettingsView
         body.Children.Add(new TextBlock
         {
             Text = confirm
-                ? $"Pelo menos {BackupCipher.MinPasswordLength} caracteres; uma frase longa é melhor. Se você esquecê-la, não há como abrir os arquivos da pasta (o que está neste computador não é afetado). Ela fica guardada aqui, protegida pelo Windows. Digite a mesma senha nos outros computadores."
+                ? $"Pelo menos {BackupCipher.MinPasswordLength} caracteres; uma frase longa é melhor. Se você esquecê-la, não há como abrir os arquivos da sincronização (o que está neste computador não é afetado). Ela fica guardada aqui, protegida pelo Windows. Digite a mesma senha nos outros computadores."
                 : "A mesma senha definida no outro computador.",
             TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75,
         });
@@ -420,7 +521,7 @@ public sealed partial class SettingsView
         string? accepted = null;
         var dialog = new ContentDialog
         {
-            Title = confirm ? "Senha da pasta de sincronização" : "Digitar a senha da pasta",
+            Title = confirm ? "Senha da sincronização" : "Digitar a senha da sincronização",
             Content = body,
             PrimaryButtonText = "Confirmar",
             CloseButtonText = "Cancelar",
@@ -465,7 +566,7 @@ public sealed partial class SettingsView
                 Title = "Desligar a criptografia?",
                 Content = new TextBlock
                 {
-                    Text = "Os arquivos deste computador na pasta passam a ser gravados sem senha: quem tiver acesso à pasta ou à conta de nuvem poderá ler seus snippets e ações.",
+                    Text = "Os arquivos deste computador passam a ser gravados sem senha: quem tiver acesso à pasta ou à conta de nuvem poderá ler seus snippets e ações.",
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = "Desligar",
