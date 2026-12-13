@@ -58,28 +58,40 @@ public sealed class SyncService : IDisposable
 
     // ------------------------------------------------------------- writing
 
-    /// <summary>Writes the backup now (also used by the "Gravar agora" button). Returns true when the file was written.</summary>
-    public bool WriteNow()
+    /// <summary>
+    /// Writes the backup if there is something to write and the rules allow it. <paramref name="requested"/> is the "Gravar agora"
+    /// button; <paramref name="replaceSkipped"/>, the user's confirmation that parts left out of an import may be replaced.
+    /// Null when there is no folder or it could not be written.
+    /// </summary>
+    public SyncWriteResult? WriteNow(bool requested = false, bool replaceSkipped = false)
     {
-        if (Folder is null) return false;
+        if (Folder is null) return null;
         try
         {
-            var result = _sync.Write();
+            var result = _sync.Write(requested, replaceSkipped);
             if (result.Written)
             {
                 _notified = null;
                 SetStatus($"Gravado em {DateTime.Now:HH:mm:ss}{(EncryptionEnabled ? ", criptografado" : "")}.");
-                return true;
             }
-            HoldBack(result);
-            return false;
+            else if (result.Decision == SyncDecision.UpToDate) UpToDate(result, requested);
+            else HoldBack(result);
+            return result;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
             AppLog.Warn($"Writing the sync file failed: {ex.Message}");
             SetStatus($"Não foi possível gravar na pasta de sincronização: {ex.Message}");
-            return false;
+            return null;
         }
+    }
+
+    /// <summary>Nothing to write. Said only when it matters: the user asked, or the folder has something to import.</summary>
+    private void UpToDate(SyncWriteResult result, bool requested)
+    {
+        if (_sync.HasUnseenChanges() && result.File.Manifest is { } m)
+            SetStatus($"Nada novo daqui para gravar. Há alterações de {m.Machine} na pasta para importar.");
+        else if (requested) SetStatus("Nada a gravar: o arquivo da pasta já está em dia com este computador.");
     }
 
     private void HoldBack(SyncWriteResult result)
@@ -91,6 +103,11 @@ public sealed class SyncService : IDisposable
                 SetStatus($"Não gravei: a pasta tem alterações mais novas feitas em {machine}. Importe-as primeiro.");
                 Notify(result.Decision, "Sincronização em espera",
                     $"Há alterações mais novas de {machine} na pasta de sincronização. Importe-as em Configurações → Backup antes de continuar.");
+                break;
+            case SyncDecision.HoldBackSkipped:
+                SetStatus("Não gravei: você alterou aqui algo que não importou da pasta. Importe, ou use “Gravar agora” para substituir.");
+                Notify(result.Decision, "Sincronização em espera",
+                    "Você alterou algo que não importou da pasta de sincronização. Veja em Configurações → Backup.");
                 break;
             case SyncDecision.HoldBackPassword:
                 SetStatus("Não gravei: falta a senha da pasta de sincronização neste computador.");

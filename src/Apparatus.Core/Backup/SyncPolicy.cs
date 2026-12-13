@@ -13,6 +13,12 @@ public enum SyncDecision
 
     /// <summary>There is a file, but it cannot be read (still arriving, damaged, or from a newer version). It is not ours to replace.</summary>
     HoldBackUnreadable,
+
+    /// <summary>This computer has nothing to add to the file in the folder.</summary>
+    UpToDate,
+
+    /// <summary>Something left out of an import was changed here; writing would replace the file's version. Only the user may decide that.</summary>
+    HoldBackSkipped,
 }
 
 public enum FolderFileState

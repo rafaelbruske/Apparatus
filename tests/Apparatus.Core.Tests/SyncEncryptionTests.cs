@@ -86,7 +86,7 @@ internal sealed class SyncTestProtector : IKeyProtector
     public byte[] Unprotect(byte[] data) => Broken ? throw new System.Security.Cryptography.CryptographicException("other user") : Protect(data);
 }
 
-public sealed class SyncFolderTests : IDisposable
+public sealed partial class SyncFolderTests : IDisposable
 {
     private const string Password = "senha-de-teste";
     private readonly TempFolder _shared = new();
@@ -101,13 +101,19 @@ public sealed class SyncFolderTests : IDisposable
             Machine = new Machine(name);
             Protector = new SyncTestProtector();
             Passwords = new SyncPasswordStore(_local.File("sync.key"), Protector);
-            Sync = new SyncFolder(Machine.Backup, Passwords, () => shared, _local.File("sync-state.json"), name, iterations: 1_000);
+            StateFile = _local.File("sync-state.json");
+            Restart = () => new SyncFolder(Machine.Backup, Passwords, () => shared, StateFile, name, iterations: 1_000);
+            Sync = Restart();
         }
 
         public Machine Machine { get; }
         public SyncTestProtector Protector { get; }
         public SyncPasswordStore Passwords { get; }
         public SyncFolder Sync { get; }
+        public string StateFile { get; }
+
+        /// <summary>What a new run of the program on this computer would see.</summary>
+        public Func<SyncFolder> Restart { get; }
 
         public void AddSnippet(string name) => Machine.Snippets.Save(new Snippet { Name = name, Content = "conteudo de " + name });
         public IEnumerable<string> Snippets => Machine.Snippets.All.Select(s => s.Name);
@@ -159,6 +165,7 @@ public sealed class SyncFolderTests : IDisposable
 
         Assert.True(BackupCipher.IsEncrypted(Bytes));
         Assert.Equal(FolderFileState.Readable, a.Sync.Peek().State);
+        a.AddSnippet("dois");
         Assert.True(a.Sync.Write().Written);
         Assert.True(BackupCipher.IsEncrypted(Bytes));
     }
@@ -205,6 +212,7 @@ public sealed class SyncFolderTests : IDisposable
         Assert.Equal(SyncDecision.HoldBackConflict, b.Sync.Write().Decision);
         Assert.NotNull(b.Sync.Import(BackupParts.All));
         Assert.Contains("de A", b.Snippets);
+        b.AddSnippet("de B");
         Assert.True(b.Sync.Write().Written);
         Assert.True(BackupCipher.IsEncrypted(Bytes));
     }
