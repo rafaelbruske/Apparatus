@@ -56,7 +56,7 @@ O Windows impede que um programa comum veja as teclas digitadas em janelas eleva
 - Ações importadas podem executar programas: importe só o que for de confiança.
 - A gravação de macros ignora campos de senha do Windows, mas **não** detecta os de navegadores.
 - O **assistente de IA** é opcional e vem desligado. Ligado, o que você digita depois do `Tab` no launcher é enviado ao provedor que você escolheu (ou ao Ollama local, que não sai do PC); os nomes das suas ações só vão se você permitir. A chave de API fica criptografada pelo DPAPI em `assistant.keys`, fora das configurações, do backup e da pasta de sincronização. O assistente só *sugere*: nada roda sem você clicar no cartão. Veja `docs/ASSISTENTE-IA.md`.
-- O backup `.apparatus` e a pasta de sincronização não incluem o histórico da área de transferência. A pasta de sincronização pode ser **criptografada com uma senha sua** (opcional, desligada por padrão); o backup exportado à mão não é criptografado. Veja `docs/SINCRONIZACAO.md`.
+- O backup `.apparatus` e a pasta de sincronização não incluem o histórico da área de transferência. A sincronização mescla as alterações entre computadores por uma pasta que o seu programa de nuvem já leva: o que mudou nos dois lados vira uma pergunta, e ações vindas de outro computador que abrem, executam ou digitam algo ficam desligadas até você aprovar. A pasta de sincronização pode ser **criptografada com uma senha sua** (opcional, desligada por padrão); o backup exportado à mão não é criptografado. Veja `docs/SINCRONIZACAO.md`.
 
 ## Mais
 

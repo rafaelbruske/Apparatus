@@ -49,7 +49,7 @@ public sealed class StartLayout
 /// </summary>
 public sealed class StartLayoutStore
 {
-    private static readonly JsonSerializerOptions Json = new()
+    internal static readonly JsonSerializerOptions Json = new()
     {
         WriteIndented = true,
         Converters = { new JsonStringEnumConverter() },

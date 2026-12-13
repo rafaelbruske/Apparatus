@@ -174,6 +174,21 @@ public sealed class SnippetStore : IDisposable
         return Get(id)!;
     }
 
+    /// <summary>Gives a snippet the identity another computer uses for it, without touching (or re-validating) anything else.</summary>
+    internal void SetUid(long id, string uid)
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "UPDATE snippets SET uid=$uid WHERE id=$id";
+            cmd.Parameters.AddWithValue("$uid", uid);
+            cmd.Parameters.AddWithValue("$id", id);
+            cmd.ExecuteNonQuery();
+        }
+        Reload();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     public void Delete(long id)
     {
         lock (_gate)

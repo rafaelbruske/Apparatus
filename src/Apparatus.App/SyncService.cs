@@ -1,44 +1,56 @@
 using System.Security.Cryptography;
 using Apparatus.Core;
 using Apparatus.Core.Backup;
+using Apparatus.Core.Sync;
+using Microsoft.UI.Dispatching;
 
 namespace Apparatus.App;
 
 /// <summary>
-/// Keeps a backup file in the sync folder up to date (the folder is synchronised by Google Drive, OneDrive, Dropbox or similar, so
-/// the same file reaches the other computers). The rules (never overwrite what was not seen or cannot be read, optional
-/// encryption) are <see cref="SyncFolder"/>'s; here are the timers and the notices. It never imports by itself: a newer file from
-/// elsewhere only produces a notice, and the import is the user's decision.
+/// Sync between computers through the sync folder (carried by Google Drive, OneDrive, Dropbox or similar). The rules of the
+/// merge are <see cref="SyncEngine"/>'s; here are the timers, the folder watcher, the safety copies and the notices.
+/// Files are read and written off the UI thread; the local data changes on it, where its listeners expect to be.
 /// </summary>
 public sealed class SyncService : IDisposable
 {
-    private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan StartupCheckDelay = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan Debounce = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan StartupDelay = TimeSpan.FromSeconds(8);
+    /// <summary>For what a folder watcher misses (a cloud program replacing the folder, a network share).</summary>
+    private static readonly TimeSpan Periodic = TimeSpan.FromMinutes(2);
+    private const int SafetyCopiesKept = 10;
 
     private readonly AppServices _services;
-    private readonly SyncFolder _sync;
-    private readonly Timer _writeTimer;
-    private Timer? _startupTimer;
-    private SyncDecision? _notified;
+    private readonly SyncEngine _engine;
+    private readonly DispatcherQueue _ui;
+    private readonly SemaphoreSlim _running = new(1, 1);
+    private readonly Timer _timer;
+    private Timer? _periodicTimer;
+    private FileSystemWatcher? _watcher;
+    private string? _watched;
+    private string _notified = "";
 
     public SyncService(AppServices services, BackupService backup)
     {
         _services = services;
-        _sync = new SyncFolder(backup, SyncPasswordStore.CreateDefault(AppPaths.SyncPasswordFile),
-            () => services.Settings.Current.SyncFolder, AppPaths.SyncStateFile);
-        _writeTimer = new Timer(_ => WriteNow(), null, Timeout.Infinite, Timeout.Infinite);
+        _ui = DispatcherQueue.GetForCurrentThread();
+        var local = new SyncLocalData(services.Settings, services.Snippets, services.Actions, services.StartLayout);
+        _engine = new SyncEngine(local, SyncPasswordStore.CreateDefault(AppPaths.SyncPasswordFile),
+            () => services.Settings.Current.SyncFolder, AppPaths.SyncStateFile, () => SaveSafetyCopy(backup));
+        _timer = new Timer(_ => _ui.TryEnqueue(() => _ = SyncNowAsync()), null, Timeout.Infinite, Timeout.Infinite);
     }
 
     /// <summary>Human-readable result of the last thing the service did (shown in the settings).</summary>
     public string Status { get; private set; } = "";
 
-    public event Action? StatusChanged;
+    /// <summary>What the last run found: conflicts, actions to approve, notices.</summary>
+    public SyncReport Report { get; private set; } = new(SyncOutcome.Off);
+
+    /// <summary>Raised on the UI thread when <see cref="Status"/> or <see cref="Report"/> change.</summary>
+    public event Action? Changed;
 
     public string? Folder => _services.Settings.Current.SyncFolder is { Length: > 0 } f ? f : null;
 
-    public string? FilePath => _sync.FilePath;
-
-    public bool EncryptionEnabled => _sync.EncryptionEnabled;
+    public bool EncryptionEnabled => _engine.EncryptionEnabled;
 
     public void Start()
     {
@@ -46,152 +58,186 @@ public sealed class SyncService : IDisposable
         _services.Actions.Changed += (_, _) => Schedule();
         _services.StartLayout.Changed += (_, _) => Schedule();
         _services.Settings.Changed += (_, _) => Schedule();
-        _startupTimer = new Timer(_ => CheckIncoming(), null, StartupCheckDelay, Timeout.InfiniteTimeSpan);
-        Schedule();   // makes sure a backup exists (or is brought up to date) after starting
+        _periodicTimer = new Timer(_ => Schedule(), null, Periodic, Periodic);
+        Schedule(StartupDelay);
     }
 
-    private void Schedule()
+    private void Schedule() => Schedule(Debounce);
+
+    private void Schedule(TimeSpan delay)
     {
         if (Folder is null) return;
-        _writeTimer.Change(Debounce, Timeout.InfiniteTimeSpan);
+        _timer.Change(delay, Timeout.InfiniteTimeSpan);
     }
 
-    // ------------------------------------------------------------- writing
+    // ----------------------------------------------------------------- running
 
     /// <summary>
-    /// Writes the backup if there is something to write and the rules allow it. <paramref name="requested"/> is the "Gravar agora"
-    /// button; <paramref name="replaceSkipped"/>, the user's confirmation that parts left out of an import may be replaced.
-    /// Null when there is no folder or it could not be written.
+    /// Reads the folder, merges and writes this computer's file. Call on the UI thread.
+    /// <paramref name="join"/>: the user agreed to combine this computer's data with the folder's.
     /// </summary>
-    public SyncWriteResult? WriteNow(bool requested = false, bool replaceSkipped = false)
+    public async Task SyncNowAsync(bool join = false)
     {
-        if (Folder is null) return null;
+        await _running.WaitAsync();
         try
         {
-            var result = _sync.Write(requested, replaceSkipped);
-            if (result.Written)
+            Watch(Folder);
+            if (Folder is null)
             {
-                _notified = null;
-                SetStatus($"Gravado em {DateTime.Now:HH:mm:ss}{(EncryptionEnabled ? ", criptografado" : "")}.");
+                Show(new SyncReport(SyncOutcome.Off), "");
+                return;
             }
-            else if (result.Decision == SyncDecision.UpToDate) UpToDate(result, requested);
-            else HoldBack(result);
-            return result;
+            var snapshot = await Task.Run(_engine.Read);
+            var report = _engine.Run(snapshot, join);
+            bool wrote = await Task.Run(_engine.Publish);
+            Watch(Folder);   // the first write creates the directory
+            Show(report, Describe(report, wrote));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
-            AppLog.Warn($"Writing the sync file failed: {ex.Message}");
-            SetStatus($"Não foi possível gravar na pasta de sincronização: {ex.Message}");
-            return null;
-        }
-    }
-
-    /// <summary>Nothing to write. Said only when it matters: the user asked, or the folder has something to import.</summary>
-    private void UpToDate(SyncWriteResult result, bool requested)
-    {
-        if (_sync.HasUnseenChanges() && result.File.Manifest is { } m)
-            SetStatus($"Nada novo daqui para gravar. Há alterações de {m.Machine} na pasta para importar.");
-        else if (requested) SetStatus("Nada a gravar: o arquivo da pasta já está em dia com este computador.");
-    }
-
-    private void HoldBack(SyncWriteResult result)
-    {
-        switch (result.Decision)
-        {
-            case SyncDecision.HoldBackConflict:
-                string machine = result.File.Manifest!.Machine;
-                SetStatus($"Não gravei: a pasta tem alterações mais novas feitas em {machine}. Importe-as primeiro.");
-                Notify(result.Decision, "Sincronização em espera",
-                    $"Há alterações mais novas de {machine} na pasta de sincronização. Importe-as em Configurações → Backup antes de continuar.");
-                break;
-            case SyncDecision.HoldBackSkipped:
-                SetStatus("Não gravei: você alterou aqui algo que não importou da pasta. Importe, ou use “Gravar agora” para substituir.");
-                Notify(result.Decision, "Sincronização em espera",
-                    "Você alterou algo que não importou da pasta de sincronização. Veja em Configurações → Backup.");
-                break;
-            case SyncDecision.HoldBackPassword:
-                SetStatus("Não gravei: falta a senha da pasta de sincronização neste computador.");
-                Notify(result.Decision, "A sincronização precisa da senha",
-                    "O arquivo da pasta é criptografado. Digite a senha em Configurações → Backup.");
-                break;
-            case SyncDecision.HoldBackUnreadable:
-                // Often just the cloud program still bringing the file: the status is enough, and it is tried again at the next change.
-                SetStatus($"Não gravei: o arquivo que está na pasta não pôde ser lido ({result.File.Problem}) e não será substituído.");
-                break;
-        }
-    }
-
-    private void Notify(SyncDecision reason, string title, string message)
-    {
-        if (_notified == reason) return;
-        _notified = reason;
-        _services.Host.ShowBalloon(title, message);
-    }
-
-    // ------------------------------------------------------------- reading
-
-    /// <summary>What is in the sync folder. May take a moment when the file is encrypted: call it off the UI thread.</summary>
-    public FolderFile PeekFolderFile() => _sync.Peek();
-
-    public bool HasUnseenChanges() => _sync.HasUnseenChanges();
-
-    private void CheckIncoming()
-    {
-        try
-        {
-            if (Folder is null) return;
-            var file = _sync.Peek();
-            if (file.State is FolderFileState.NeedsPassword or FolderFileState.WrongPassword)
-            {
-                HoldBack(new SyncWriteResult(false, SyncDecision.HoldBackPassword, file));
-                return;
-            }
-            if (!_sync.HasUnseenChanges() || file.Manifest is not { } m) return;
-            _services.Host.ShowBalloon("Há uma versão mais nova na pasta de sincronização",
-                $"Feita em {m.Machine}, {m.CreatedUtc.ToLocalTime():dd/MM HH:mm}. Para usá-la: Configurações → Backup → Importar da pasta.");
-            SetStatus($"Há alterações mais novas de {m.Machine} na pasta (ainda não importadas).");
+            AppLog.Warn($"Sync failed: {ex.Message}");
+            Show(new SyncReport(SyncOutcome.Failed), $"Não foi possível sincronizar: {ex.Message}");
         }
         catch (Exception ex)
         {
-            AppLog.Warn($"Checking the sync folder failed: {ex.Message}");
+            // A timer must never bring the program down; the log keeps the whole story.
+            AppLog.Error("Sync failed", ex);
+            Show(new SyncReport(SyncOutcome.Failed), $"Não foi possível sincronizar: {ex.Message}");
+        }
+        finally
+        {
+            _running.Release();
         }
     }
 
-    /// <summary>Imports the parts of the folder's file that the user chose. Marks that file as seen.</summary>
-    public BackupImportResult? ImportFromFolder(BackupParts parts)
+    /// <summary>Empty when there is nothing new to say (the previous line stays).</summary>
+    private string Describe(SyncReport report, bool wrote) => report.Outcome switch
     {
-        var result = _sync.Import(parts);
-        if (result is null) return null;
-        _notified = null;
-        SetStatus($"Importado da pasta em {DateTime.Now:HH:mm:ss}.");
-        return result;
+        SyncOutcome.NeedsJoin => $"A pasta tem dados de {string.Join(", ", report.Devices)}. Combine para começar.",
+        SyncOutcome.NeedsPassword => "Parada: falta a senha da pasta de sincronização neste computador.",
+        SyncOutcome.MassDeletion => $"Parada: {report.Vanished} itens sumiram deste computador. Diga o que fazer.",
+        SyncOutcome.Synced when report.Received > 0 => $"Sincronizado às {DateTime.Now:HH:mm:ss}: {report.Received} item(ns) atualizado(s) aqui.",
+        SyncOutcome.Synced when wrote || Status.Length == 0 || Report.Outcome != SyncOutcome.Synced =>
+            $"Sincronizado às {DateTime.Now:HH:mm:ss}{(EncryptionEnabled ? ", criptografado" : "")}.",
+        _ => "",
+    };
+
+    private void Show(SyncReport report, string status)
+    {
+        Report = report;
+        if (status.Length > 0 || report.Outcome == SyncOutcome.Off)
+        {
+            if (status != Status && status.Length > 0) AppLog.Info("Sync: " + status);
+            Status = status;
+        }
+        Notify(report);
+        Changed?.Invoke();
     }
 
-    // ---------------------------------------------------------- encryption
-
-    public SyncPasswordResult SetPassword(string password) => Changed(_sync.SetPassword(password));
-
-    public SyncPasswordResult RemovePassword() => Changed(_sync.RemovePassword());
-
-    private SyncPasswordResult Changed(SyncPasswordResult result)
+    /// <summary>One notice for each new thing that needs the user.</summary>
+    private void Notify(SyncReport report)
     {
-        if (!result.Accepted) return result;
-        _notified = null;
-        SetStatus(result.Message);
-        Schedule();
-        return result;
+        (string Key, string Title, string Text)? notice =
+            report.Outcome == SyncOutcome.NeedsJoin ? ("join", "Sincronização", "A pasta tem dados de outro computador. Clique para combinar.")
+            : report.Outcome == SyncOutcome.NeedsPassword ? ("password", "A sincronização precisa da senha", "Clique para digitá-la.")
+            : report.Outcome == SyncOutcome.MassDeletion ? ("vanished", "Sincronização parada", "Muitos itens sumiram deste computador. Clique para ver.")
+            : report.Conflicts.Count > 0 ? ($"conflict:{string.Join(";", report.Conflicts.Select(c => c.Id))}",
+                "Sincronização: há um conflito", "O mesmo item foi alterado em dois computadores. Clique para escolher.")
+            : report.Approvals.Count > 0 ? ($"approval:{string.Join(";", report.Approvals.Select(a => a.Uid))}",
+                "Ações recebidas de outro computador", "Elas ficam desligadas até você aprovar. Clique para ver.")
+            : null;
+
+        if (notice is not { } n)
+        {
+            _notified = "";
+            return;
+        }
+        if (n.Key == _notified) return;
+        _notified = n.Key;
+        _services.Host.ShowBalloon(n.Title, n.Text, () => _services.ShowSettings?.Invoke("backup"));
     }
 
-    private void SetStatus(string text)
+    private void Watch(string? folder)
     {
-        Status = text;
-        AppLog.Info("Sync: " + text);
-        StatusChanged?.Invoke();
+        string? directory = folder is null ? null : Path.Combine(folder, SyncEngine.FolderName);
+        if (directory == _watched && _watcher is not null) return;
+        _watcher?.Dispose();
+        _watcher = null;
+        _watched = directory;
+        if (directory is null || !Directory.Exists(directory)) return;
+        try
+        {
+            _watcher = new FileSystemWatcher(directory, "*" + SyncEngine.Extension);
+            _watcher.Changed += (_, _) => Schedule();
+            _watcher.Created += (_, _) => Schedule();
+            _watcher.Renamed += (_, _) => Schedule();
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or ArgumentException)
+        {
+            AppLog.Warn($"Watching the sync folder failed: {ex.Message}");
+        }
     }
+
+    private static void SaveSafetyCopy(BackupService backup)
+    {
+        try
+        {
+            string directory = AppPaths.SyncBackupsDirectory;
+            Directory.CreateDirectory(directory);
+            using (var file = File.Create(Path.Combine(directory, $"{DateTime.Now:yyyyMMdd-HHmmss-fff}{BackupBundle.Extension}")))
+                backup.Export(file);
+            foreach (var old in Directory.GetFiles(directory, "*" + BackupBundle.Extension).OrderDescending().Skip(SafetyCopiesKept))
+                File.Delete(old);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Without the copy, nothing received may touch what is here.
+            throw new IOException($"não foi possível gravar a cópia de segurança antes de aplicar alterações ({ex.Message})", ex);
+        }
+    }
+
+    // ----------------------------------------------------------------- choices
+
+    public Task ResolveAsync(string conflictId, SyncChoice choice) => ActAsync(() => _engine.Resolve(conflictId, choice));
+
+    public Task ApproveAsync(string uid) => ActAsync(() => _engine.Approve(uid));
+
+    public Task ConfirmDeletionAsync() => ActAsync(_engine.ConfirmDeletion);
+
+    public Task RestoreVanishedAsync() => ActAsync(_engine.RestoreVanished);
+
+    private async Task ActAsync(Action action)
+    {
+        await _running.WaitAsync();
+        try
+        {
+            action();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn($"Sync choice failed: {ex.Message}");
+            Show(Report, $"Não foi possível concluir: {ex.Message}");
+            return;
+        }
+        finally
+        {
+            _running.Release();
+        }
+        await SyncNowAsync();
+    }
+
+    // -------------------------------------------------------------- encryption
+
+    /// <summary>May take a moment (deriving a key is slow on purpose): call off the UI thread, then <see cref="SyncNowAsync"/>.</summary>
+    public SyncPasswordResult SetPassword(string password) => _engine.SetPassword(password);
+
+    public SyncPasswordResult RemovePassword() => _engine.RemovePassword();
 
     public void Dispose()
     {
-        _writeTimer.Dispose();
-        _startupTimer?.Dispose();
+        _timer.Dispose();
+        _periodicTimer?.Dispose();
+        _watcher?.Dispose();
     }
 }

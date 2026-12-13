@@ -49,7 +49,7 @@ a security problem, for example:
 These are documented decisions, listed in [`docs/PENDENCIAS.md`](docs/PENDENCIAS.md) (section 5, in Portuguese):
 
 - Extensions run with the user's permissions, without isolation; the protection is that the user turns each one on.
-- The `.apparatus` backup and the sync folder are **not encrypted**.
+- An exported `.apparatus` backup is **not encrypted**, and neither is the sync folder unless the user sets a password. Without one, whoever can write to the folder can change snippets; received actions that open, run or type something stay off until approved on the receiving computer.
 - The clipboard history is protected from other accounts and stolen disks, not from a program running as the same user.
 - Macro recording does not detect password fields in browsers.
 - The installer is not code-signed, so SmartScreen warns on the first run.

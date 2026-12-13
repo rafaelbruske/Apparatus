@@ -33,7 +33,8 @@ tarefas própria (A2) **não foi feita**, de propósito (veja o fim).
 - **Segurança do arquivo.** Nada é extraído para o disco (as entradas são lidas para a memória, com limite de tamanho); versão
   mais nova que a do programa é recusada com orientação; arquivo corrompido ou parte ilegível é relatado sem impedir as outras
   partes. Como ações executam programas, o diálogo avisa para importar só backups de confiança.
-- **Pasta de sincronização.** Escolha uma pasta que o OneDrive/Dropbox já sincronize. O Apparatus grava `Apparatus.apparatus`
+- **Pasta de sincronização** (substituída em 13/12/2026 pela mesclagem automática, ver [SINCRONIZACAO.md](SINCRONIZACAO.md);
+  o que segue descreve a primeira versão). Escolha uma pasta que o OneDrive/Dropbox já sincronize. O Apparatus grava `Apparatus.apparatus`
   lá 10 s depois de cada alteração (e ao iniciar). Não há importação automática: no outro computador, um aviso informa que
   existe uma versão mais nova (e de onde) e o botão "Importar da pasta…" a traz. **Regra anti-perda:** um computador nunca
   sobrescreve um arquivo mais novo de outro computador que ainda não viu; fica "em espera" com aviso até você importar.
@@ -70,7 +71,7 @@ App     RecordingBanner.cs           the red bar; ActionsWindow (recording flow)
   quebra em atualizações do Windows. O plano a marcava como experimental e opcional; ficou de fora. O menu Iniciar próprio e
   os ajustes por registro (Fase 5) cobrem o uso diário sem esse risco.
 - A gravação não grava mouse, e não grava em programas em modo administrador (mesma limitação do gancho de teclado).
-- A sincronização é por arquivo único: duas alterações simultâneas em computadores diferentes não se mesclam; vale a última
+- (Até 13/12/2026; hoje vale [SINCRONIZACAO.md](SINCRONIZACAO.md).) A sincronização é por arquivo único: duas alterações simultâneas em computadores diferentes não se mesclam; vale a última
   importada, com a proteção contra sobrescrita descrita acima. O arquivo da pasta pode conter ações e textos de snippets; desde
   08/12/2026 há criptografia opcional com senha ([SINCRONIZACAO.md](SINCRONIZACAO.md)).
 - **Não verificado com cliques reais:** os diálogos de gravar/importar, os seletores de arquivo e pasta e os botões da pasta de

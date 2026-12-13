@@ -826,9 +826,9 @@
                         <Button Content="Importar backup…" Click="OnImportBackup" />
                     </StackPanel>
 
-                    <TextBlock Text="Pasta de sincronização" FontWeight="SemiBold" Margin="0,8,0,0" />
+                    <TextBlock Text="Sincronização entre computadores" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock
-                        Text="Escolha uma pasta que o Google Drive, o OneDrive, o Dropbox ou similar já sincronize. O Apparatus grava lá o backup quando algo muda aqui; no outro computador, você importa quando quiser. Um computador nunca sobrescreve alterações mais novas do outro sem você ter importado antes, e o que você não importar continua no arquivo."
+                        Text="Escolha uma pasta que o Google Drive, o OneDrive, o Dropbox ou similar já sincronize, a mesma em todos os computadores. As alterações de snippets, ações, ajustes e menu Iniciar passam de um para o outro sozinhas. Cada computador grava só o próprio arquivo; o que for alterado nos dois vira uma pergunta, sem perder nenhuma versão."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />
@@ -836,10 +836,22 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <Button Content="Escolher pasta…" Click="OnChooseSyncFolder" />
                         <Button x:Name="SyncOffButton" Content="Desligar" Click="OnSyncOff" />
-                        <Button x:Name="SyncNowButton" Content="Gravar agora" Click="OnSyncNow" />
-                        <Button x:Name="SyncImportButton" Content="Importar da pasta…" Click="OnSyncImport" />
+                        <Button x:Name="SyncNowButton" Content="Sincronizar agora" Click="OnSyncNow" />
                     </StackPanel>
                     <TextBlock x:Name="SyncStatusText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+                    <StackPanel x:Name="SyncJoinPanel" Spacing="8" Visibility="Collapsed">
+                        <Button x:Name="SyncJoinButton" Content="Combinar com esta pasta…" Click="OnSyncJoin" />
+                    </StackPanel>
+                    <StackPanel x:Name="SyncDeletionPanel" Spacing="8" Visibility="Collapsed">
+                        <TextBlock x:Name="SyncDeletionText" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="SyncRestoreButton" Content="Trazer de volta" Click="OnSyncRestore" />
+                            <Button x:Name="SyncDeleteButton" Content="Apagar em todos" Click="OnSyncDeleteEverywhere" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel x:Name="SyncApprovals" Spacing="6" Visibility="Collapsed" />
+                    <StackPanel x:Name="SyncConflicts" Spacing="6" Visibility="Collapsed" />
+                    <TextBlock x:Name="SyncNoticesText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Visibility="Collapsed" />
 
                     <TextBlock Text="Criptografia da pasta" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock x:Name="SyncCryptoText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
