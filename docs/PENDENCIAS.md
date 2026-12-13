@@ -301,8 +301,8 @@ Pendências do módulo (atualizado em 25/11/2026):
 
 ## 5. Segurança e privacidade, limites conhecidos
 - Extensões rodam com as suas permissões, sem isolamento; a proteção é a ativação explícita.
-- O backup `.apparatus` exportado à mão **não é criptografado**; a pasta de sincronização só é se você definir uma senha (podem conter
-  ações e textos de snippets).
+- O backup `.apparatus` exportado à mão e as cópias de segurança da sincronização **não são criptografados**; a pasta de sincronização só é se
+  você definir uma senha (podem conter ações e textos de snippets).
 - A gravação de macros não detecta campos de senha de navegadores.
 - O histórico da área de transferência é protegido contra outras contas e discos roubados, não contra um programa rodando como você.
 - Favoritos de arquivo não são validados (se o arquivo for movido, o `Enter` mostra um erro).
@@ -374,26 +374,13 @@ Pendências do módulo (atualizado em 25/11/2026):
   `Ctrl+Win` segurados, com os valores exatos e o indicador na tela. **Não verificado:** com uma janela em modo administrador à frente
   e com outro dispositivo de saída (fone USB ou Bluetooth).
 - **Snippet longo saía garbado ou sumia no Bloco de Notas (09/12/2026):** o log mostrou que a expansão de `;setup` (271 caracteres, com quebras de linha) foi **digitada** (cerca de 553 teclas) em 7 de 9 tentativas, e só 2 foram coladas. Causas, todas corrigidas em `TextInjector.Paste`: (1) a colagem era recusada quando a área de transferência tinha algo além de texto, e **os três marcadores que o próprio app grava** (esconder do histórico e da nuvem) contavam como "algo além de texto"; (2) mesmo depois disso, quase toda cópia de texto traz formatos extras (o `Set-Clipboard` do PowerShell, por exemplo, junta `System.String`), então a regra "só texto puro" descartava o "123" do dono e o app digitava; agora **texto na área de transferência é sempre guardado e devolvido** e só uma área **sem texto** (imagem, arquivos) é descartada, a pedido do dono; (3) o `Ctrl+V` saía numa rajada só e o Bloco de Notas novo às vezes via o `V` sem o `Ctrl` e **digitava um "v"** em vez de colar (o documento ficava com 1 caractere), então agora são três envios com 20 ms de pausa e a tecla `Ctrl` esquerda. **Verificado com teclado real (09/12/2026, instalador de teste no Bloco de Notas novo, script em PowerShell com `SendInput`, texto "123" na área de transferência):** antes da última correção, 2 de 10 tentativas ficaram só com "v"; depois, **50 de 50** tentativas colaram os 271 caracteres certos e devolveram o "123" (30 com 70 ms entre as teclas, 20 com 30 ms), e 4 de 4 com uma imagem na área de transferência colaram o texto e descartaram a imagem. **Não reproduzido:** o `;` que sobrou no início numa das tentativas do dono (talvez o Bloco de Notas ainda processando a tecla); **não verificado:** outros programas, digitação humana de verdade e a digitação letra por letra (modo "Sempre digitar"), que continua garbando texto longo no Bloco de Notas por causa desconhecida (suspeitas: ritmo de 24 letras com 2 ms de pausa e o gancho de teclado do AutoHotkey da máquina do dono). **`;` sobrando no início (relato do dono, depois da correção acima):** não reproduzido em mais de 120 tentativas com teclado real (teclas a 70, 30 e 25 a 230 ms, com e sem as teclas se sobrepondo, e com os 24 núcleos ocupados), então a causa é só uma hipótese: o Bloco de Notas novo perde um dos 5 Backspaces que chegam numa rajada, ou ainda está tomando as últimas letras digitadas quando o apagar começa (qualquer Backspace perdido deixa o primeiro caractere, o `;`). Por sugestão do dono o app agora espera 40 ms antes de apagar, manda **um Backspace por vez com 6 ms entre eles** e espera 60 ms depois de apagar, antes de colar (custo: cerca de 130 ms por expansão). Com isso, 87 de 87 tentativas (fora a primeira de cada rodada, perdida pelo próprio script de teste) colaram certo; **isso só mostrava que o ajuste não estragou nada, mas o dono confirmou o resultado (09/12/2026): antes o `;` sobrava em 3 ou 4 de cerca de 10 tentativas à mão e, com o ajuste, não sobrou em cerca de 15**. Se voltar, o log não ajuda (as expansões com falha são iguais às boas): o próximo passo seria medir no Bloco de Notas quantos Backspaces chegam. A expansão não aparecer no Notepad++ foi outra causa: ele rodava como administrador (item 1.1).
-- **Sincronização: identificadores e senha na pasta (08/12/2026, a pedido do dono; detalhes em `docs/SINCRONIZACAO.md`):** feitos.
-  **Falta:** mesclagem entre computadores (vetores de versão, exclusões, conflitos, primeiro uso, aprovação de ações recebidas, cópias de
-  segurança), Google Drive direto e WebDAV/OneDrive. **Não verificado:** escolher a pasta na tela, importar à mão um arquivo criptografado,
-  trocar a senha pela tela, editor de ações com "Inserir snippet", avisos na área de notificação, dois computadores e nuvem de verdade,
-  `Apparatus.E2E.Start --sync`. **Atenção:** uma versão anterior do Apparatus na mesma pasta substitui o arquivo criptografado por um legível.
-- **Sincronização: a senha só muda depois de gravar o arquivo (09/12/2026, a pedido do dono; corrigido, ainda não testado):** `SyncFolder`
-  guardava ou apagava a senha deste computador **antes** de gravar o arquivo da pasta. Se a gravação falhasse (pasta somente leitura, disco
-  cheio, arquivo preso pela nuvem), os dois ficavam diferentes: ao **trocar** a senha, o computador ficava com a nova e o arquivo com a
-  antiga, e uma segunda tentativa dizia "criptografado com outra senha"; ao **desligar** a criptografia, o computador perdia a senha do
-  arquivo que continuava criptografado. Agora `SetPassword` e `RemovePassword` gravam primeiro e só então guardam ou apagam a senha: se
-  a gravação falha, nada muda (a tela mostra o erro e dá para tentar de novo). Se for a gravação da senha local que falhar depois do
-  arquivo, o arquivo já está com a senha nova e digitá-la de novo é aceito ("Senha aceita"). Os 3 testes em `SyncEncryptionTests`
-  (falha de gravação ao definir, trocar e desligar; a falha é simulada segurando o `.tmp` aberto) passam (13/12/2026). **Falta:**
-  conferir na tela, com uma pasta somente leitura.
-- **Sincronização: vai e volta entre computadores e importação parcial (13/12/2026, a pedido do dono; corrigido):** cada gravação
-  mudava a data do arquivo mesmo sem novidade (depois de importar e ao abrir o programa), e um computador ficava obrigando o outro a
-  importar. E importar só uma parte marcava o arquivo como visto, então a gravação seguinte apagava dele o resto. Agora só grava com
-  novidade, o que não foi importado continua no arquivo, e substituí-lo exige confirmação (`docs/SINCRONIZACAO.md`). **Não
-  verificado:** dois computadores e nuvem de verdade; atualização de uma instalação que já sincronizava (pode regravar uma vez).
-  **Continua em aberto:** um computador com o relógio atrasado pode ter a alteração substituída sem aviso (resolve-se na mesclagem).
+- **Sincronização: mesclagem automática pela pasta (13/12/2026, a pedido do dono; detalhes em `docs/SINCRONIZACAO.md`):** feita. Um
+  arquivo por computador, vetores de versão, exclusões, conflitos, combinação na primeira vez, aprovação de ações recebidas, cópias de
+  segurança e criptografia opcional. Substitui o arquivo único `Apparatus.apparatus` (e as correções feitas nele no mesmo dia): quem usava
+  precisa atualizar **todos** os computadores. **Não verificado:** dois computadores e uma nuvem de verdade; "Manter o daqui", "Manter os
+  dois", "Trazer de volta", "Apagar em todos", "Trocar/Desligar senha" e escolher a pasta na tela; avisos na área de notificação;
+  `Apparatus.E2E.Start --sync`. **Limitações:** pasta ainda não baixada pela nuvem parece vazia; o menu Iniciar é um item só; o conflito de
+  um ajuste mostra o nome interno. **Falta:** Google Drive direto e WebDAV/OneDrive.
 - **Item fixado no menu Iniciar rodava outra ação depois de importar um backup (08/12/2026, achado ao planejar a sincronização; corrigido):**
   o fixado guardava o número local da ação, e no outro computador esse número podia ser de outra (num teste, "Abrir relatorio" executava
   "Desligar o PC"). Valia para "Importar backup" e "Importar da pasta". Agora os fixados são traduzidos ao importar (`docs/FASE6.md`).
@@ -489,7 +476,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1167 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1163 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

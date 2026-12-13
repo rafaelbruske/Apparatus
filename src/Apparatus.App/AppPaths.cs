@@ -49,8 +49,11 @@ public static class AppPaths
     /// <summary>What was copied: the most sensitive data the app keeps, so it stays out of the roaming folder.</summary>
     public static string ClipboardFile => Path.Combine(Local, "clipboard.db");
 
-    /// <summary>Which sync-folder file this computer has already seen (so it never overwrites a newer one from elsewhere).</summary>
-    public static string SyncStateFile => Path.Combine(Local, "sync-state.json");
+    /// <summary>What this computer remembers about the sync: its identity and the version of every item.</summary>
+    public static string SyncStateFile => Path.Combine(Local, "sync-merge.json");
+
+    /// <summary>Copies made before changes received from other computers are applied.</summary>
+    public static string SyncBackupsDirectory => Path.Combine(Local, "sync-backups");
 
     /// <summary>The Windows-protected password of the sync folder; existing means the folder file is written encrypted.</summary>
     public static string SyncPasswordFile => Path.Combine(Local, "sync.key");

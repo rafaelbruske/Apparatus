@@ -1,6 +1,8 @@
 using Apparatus.Core;
 using Apparatus.Core.Backup;
+using Apparatus.Core.Sync;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Storage.Pickers;
 using WinRT.Interop;
@@ -17,49 +19,96 @@ public sealed partial class SettingsView
         RefreshSyncCard();
         if (_syncHooked) return;
         _syncHooked = true;
-        _services.Sync.StatusChanged += OnSyncStatusChanged;
-        Closed += (_, _) => _services.Sync.StatusChanged -= OnSyncStatusChanged;
+        _services.Sync.Changed += RefreshSyncCard;
+        Closed += (_, _) => _services.Sync.Changed -= RefreshSyncCard;
     }
 
-    private void OnSyncStatusChanged() => DispatcherQueue.TryEnqueue(RefreshSyncCard);
-
-    private async void RefreshSyncCard()
+    private void RefreshSyncCard()
     {
-        string? folder = _services.Sync.Folder;
+        var sync = _services.Sync;
+        string? folder = sync.Folder;
+        var report = folder is null ? new SyncReport(SyncOutcome.Off) : sync.Report;
         SyncFolderText.Text = folder ?? "Desligada.";
         SyncOffButton.IsEnabled = folder is not null;
         SyncNowButton.IsEnabled = folder is not null;
-        SyncStatusText.Text = _services.Sync.Status;
-        try
+        SyncStatusText.Text = folder is null ? "" : sync.Status;
+
+        SyncJoinPanel.Visibility = Show(report.Outcome == SyncOutcome.NeedsJoin);
+        SyncDeletionPanel.Visibility = Show(report.Outcome == SyncOutcome.MassDeletion);
+        SyncDeletionText.Text = $"{report.Vanished} itens que já foram sincronizados não estão mais neste computador. Se você os apagou, eles serão apagados nos outros também.";
+        SyncNoticesText.Text = string.Join("\n", report.Notices);
+        SyncNoticesText.Visibility = Show(report.Notices.Count > 0);
+        ShowApprovals(report.Approvals);
+        ShowConflicts(report.Conflicts);
+
+        bool on = sync.EncryptionEnabled;
+        bool locked = report.Outcome == SyncOutcome.NeedsPassword;
+        SyncPasswordButton.Content = locked ? "Digitar senha…" : on ? "Trocar senha…" : "Definir senha…";
+        SyncPasswordOffButton.IsEnabled = on;
+        SyncCryptoText.Text = locked
+            ? "Os arquivos da pasta são criptografados. Digite a senha usada nos outros computadores."
+            : on
+                ? "Ligada: o arquivo deste computador é gravado criptografado, e arquivos sem criptografia são ignorados. O backup que você exporta à mão não é criptografado."
+                : "Desligada: os arquivos da pasta podem ser lidos por quem tiver acesso a ela ou à conta de nuvem.";
+    }
+
+    private static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    private static TextBlock Line(string text, double opacity = 0.75, bool bold = false) => new()
+    {
+        Text = text, FontSize = 12, Opacity = opacity, TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true,
+        FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+    };
+
+    private Button Choice(string label, string id, Func<Task> act)
+    {
+        var button = new Button { Content = label };
+        AutomationProperties.SetAutomationId(button, id);
+        button.Click += async (_, _) =>
         {
-            // Opening an encrypted file derives a key, which is slow on purpose: not on the UI thread.
-            var file = await Task.Run(_services.Sync.PeekFolderFile);
-            ShowFolderFile(folder, file);
-        }
-        catch (Exception ex)
+            button.IsEnabled = false;
+            await act();
+            RefreshSyncCard();
+        };
+        return button;
+    }
+
+    private void ShowApprovals(IReadOnlyList<SyncApproval> approvals)
+    {
+        SyncApprovals.Children.Clear();
+        SyncApprovals.Visibility = Show(approvals.Count > 0);
+        if (approvals.Count == 0) return;
+        SyncApprovals.Children.Add(Line("Ações recebidas esperando sua aprovação", 1, bold: true));
+        SyncApprovals.Children.Add(Line("Elas estão desligadas neste computador. Aprove só o que você reconhece: ações podem executar programas e scripts."));
+        for (int i = 0; i < approvals.Count; i++)
         {
-            AppLog.Warn($"Reading the sync folder failed: {ex.Message}");
+            var a = approvals[i];
+            SyncApprovals.Children.Add(Line($"{a.Name} (de {a.From})", 1));
+            SyncApprovals.Children.Add(Line(a.Steps));
+            SyncApprovals.Children.Add(Choice("Aprovar neste computador", $"SyncApprove{i}", () => _services.Sync.ApproveAsync(a.Uid)));
         }
     }
 
-    private void ShowFolderFile(string? folder, FolderFile file)
+    private void ShowConflicts(IReadOnlyList<SyncConflictInfo> conflicts)
     {
-        bool on = _services.Sync.EncryptionEnabled;
-        bool locked = file.State is FolderFileState.NeedsPassword or FolderFileState.WrongPassword;
-        SyncImportButton.IsEnabled = folder is not null && file.State == FolderFileState.Readable;
-        SyncPasswordButton.Content = locked ? "Digitar senha…" : on ? "Trocar senha…" : "Definir senha…";
-        SyncPasswordOffButton.IsEnabled = on;
-        SyncCryptoText.Text = file.State switch
+        SyncConflicts.Children.Clear();
+        SyncConflicts.Visibility = Show(conflicts.Count > 0);
+        if (conflicts.Count == 0) return;
+        SyncConflicts.Children.Add(Line("Alterado em dois computadores", 1, bold: true));
+        for (int i = 0; i < conflicts.Count; i++)
         {
-            FolderFileState.NeedsPassword => "O arquivo da pasta é criptografado. Digite a senha para importar e voltar a gravar.",
-            FolderFileState.WrongPassword => "A senha deste computador não abre o arquivo da pasta (talvez tenha sido trocada em outro). Digite a senha atual.",
-            FolderFileState.Unreadable => $"O arquivo que está na pasta não pôde ser lido: {file.Problem}",
-            FolderFileState.Readable when on && !file.Encrypted =>
-                $"Atenção: o arquivo que está na pasta (de {file.Manifest!.Machine}) NÃO está criptografado. Ele passa a ser na próxima gravação deste computador.",
-            _ => on
-                ? "Ligada: o arquivo da pasta é gravado criptografado. O backup que você exporta à mão não é."
-                : "Desligada: o arquivo da pasta pode ser lido por quem tiver acesso a ela ou à conta de nuvem.",
-        };
+            var c = conflicts[i];
+            SyncConflicts.Children.Add(Line(c.Title, 1));
+            SyncConflicts.Children.Add(Line($"Aqui: {c.Here}"));
+            SyncConflicts.Children.Add(Line($"Em {c.OtherDevice}: {c.There}"));
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            buttons.Children.Add(Choice(c.DeletedHere ? "Manter apagado" : "Manter o daqui", $"SyncKeepMine{i}",
+                () => _services.Sync.ResolveAsync(c.Id, SyncChoice.KeepMine)));
+            buttons.Children.Add(Choice(c.DeletedThere ? "Apagar aqui também" : $"Usar o de {c.OtherDevice}", $"SyncKeepTheirs{i}",
+                () => _services.Sync.ResolveAsync(c.Id, SyncChoice.KeepTheirs)));
+            if (c.CanKeepBoth) buttons.Children.Add(Choice("Manter os dois", $"SyncKeepBoth{i}", () => _services.Sync.ResolveAsync(c.Id, SyncChoice.KeepBoth)));
+            SyncConflicts.Children.Add(buttons);
+        }
     }
 
     private void ShowBackup(string title, string message, InfoBarSeverity severity)
@@ -111,7 +160,7 @@ public sealed partial class SettingsView
             }
             BackupContent content;
             using (var stream = new MemoryStream(data)) content = BackupBundle.Read(stream);
-            await ConfirmAndImportAsync(content, afterImport: null);
+            await ConfirmAndImportAsync(content);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BackupFormatException)
         {
@@ -156,7 +205,7 @@ public sealed partial class SettingsView
     }
 
     /// <summary>Shows what the file holds, lets the user pick the parts, and applies them.</summary>
-    private async Task ConfirmAndImportAsync(BackupContent content, Func<BackupParts, BackupImportResult?>? afterImport, string? warning = null)
+    private async Task ConfirmAndImportAsync(BackupContent content)
     {
         var m = content.Manifest;
         var settings = new CheckBox { Content = "Configurações (aparência, buscas na web, menu Iniciar…)", IsChecked = content.SettingsJson is not null, IsEnabled = content.SettingsJson is not null };
@@ -166,7 +215,6 @@ public sealed partial class SettingsView
 
         var body = new StackPanel { Spacing = 8 };
         body.Children.Add(new TextBlock { Text = $"Feito em {m.Machine}, {m.CreatedUtc.ToLocalTime():dd/MM/yyyy HH:mm}.", Opacity = 0.75, TextWrapping = TextWrapping.Wrap });
-        if (warning is not null) body.Children.Add(new InfoBar { IsOpen = true, IsClosable = false, Severity = InfoBarSeverity.Warning, Message = warning });
         body.Children.Add(settings);
         body.Children.Add(snippets);
         body.Children.Add(actions);
@@ -195,13 +243,7 @@ public sealed partial class SettingsView
         if (start.IsChecked == true) parts |= BackupParts.StartLayout;
         if (parts == BackupParts.None) return;
 
-        var result = afterImport is not null ? afterImport(parts) : _services.Backup.Import(content, parts);
-        if (result is null)
-        {
-            ShowBackup("Nada importado", "O arquivo não está mais disponível.", InfoBarSeverity.Warning);
-            return;
-        }
-        ReportImport(result);
+        ReportImport(_services.Backup.Import(content, parts));
         LoadFromSettings();
     }
 
@@ -236,14 +278,16 @@ public sealed partial class SettingsView
 
             // Asked before anything is written: a cloud service may keep old versions of a clear-text file.
             string? password = null;
-            if (!_services.Sync.EncryptionEnabled && !File.Exists(Path.Combine(folder.Path, SyncPolicy.FileName)))
+            var existing = Path.Combine(folder.Path, SyncEngine.FolderName);
+            bool empty = !Directory.Exists(existing) || Directory.GetFiles(existing, "*" + SyncEngine.Extension).Length == 0;
+            if (!_services.Sync.EncryptionEnabled && empty)
             {
                 var ask = new ContentDialog
                 {
-                    Title = "Proteger o arquivo com uma senha?",
+                    Title = "Proteger os arquivos com uma senha?",
                     Content = new TextBlock
                     {
-                        Text = "Com senha, o arquivo da pasta é criptografado: quem tiver acesso à pasta ou à conta de nuvem não lê seus snippets e ações. Você digita a mesma senha nos outros computadores.",
+                        Text = "Com senha, os arquivos da pasta são criptografados: quem tiver acesso à pasta ou à conta de nuvem não lê seus snippets e ações. Você digita a mesma senha nos outros computadores.",
                         TextWrapping = TextWrapping.Wrap,
                     },
                     PrimaryButtonText = "Definir senha…",
@@ -265,22 +309,57 @@ public sealed partial class SettingsView
             {
                 // The password is saved with no folder set: if saving fails, nothing is ever written in clear text.
                 _services.ApplySettings(s => s.SyncFolder = "");
-                _services.Sync.SetPassword(password);
+                await Task.Run(() => _services.Sync.SetPassword(password));
             }
             _services.ApplySettings(s => s.SyncFolder = folder.Path);
-            var file = await Task.Run(_services.Sync.PeekFolderFile);
-            if (file.State is FolderFileState.NeedsPassword or FolderFileState.WrongPassword)
-                ShowBackup("A pasta tem um backup criptografado", "Use “Digitar senha…” com a senha definida no outro computador.", InfoBarSeverity.Informational);
-            else if (await Task.Run(_services.Sync.HasUnseenChanges))
-                ShowBackup("A pasta já tem um backup de outro computador", "Use “Importar da pasta…” para trazê-lo; depois o Apparatus passa a gravar por cima.", InfoBarSeverity.Informational);
-            else
-                await Task.Run(() => _services.Sync.WriteNow(requested: true));
+            await _services.Sync.SyncNowAsync();
+            if (_services.Sync.Report.Outcome == SyncOutcome.NeedsJoin) await ConfirmJoinAsync();
             RefreshSyncCard();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             ShowBackup("Não foi possível usar a pasta", ex.Message, InfoBarSeverity.Error);
         }
+    }
+
+    private async Task ConfirmJoinAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Combinar com os dados da pasta?",
+            Content = new TextBlock
+            {
+                Text = $"A pasta tem dados de {string.Join(", ", _services.Sync.Report.Devices)}. Os snippets e ações dos dois lados são juntados; "
+                    + "onde houver diferença, você escolhe. Daí em diante as alterações (inclusive exclusões) passam de um computador para o outro sozinhas. "
+                    + "Uma cópia de segurança deste computador é feita antes.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Combinar",
+            CloseButtonText = "Agora não",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        await _services.Sync.SyncNowAsync(join: true);
+        LoadFromSettings();
+    }
+
+    private async void OnSyncJoin(object sender, RoutedEventArgs e)
+    {
+        await ConfirmJoinAsync();
+        RefreshSyncCard();
+    }
+
+    private async void OnSyncRestore(object sender, RoutedEventArgs e)
+    {
+        await _services.Sync.RestoreVanishedAsync();
+        RefreshSyncCard();
+    }
+
+    private async void OnSyncDeleteEverywhere(object sender, RoutedEventArgs e)
+    {
+        await _services.Sync.ConfirmDeletionAsync();
+        RefreshSyncCard();
     }
 
     private void OnSyncOff(object sender, RoutedEventArgs e)
@@ -291,56 +370,15 @@ public sealed partial class SettingsView
 
     private async void OnSyncNow(object sender, RoutedEventArgs e)
     {
-        var result = await Task.Run(() => _services.Sync.WriteNow(requested: true));
-        if (result?.Decision == SyncDecision.HoldBackSkipped && await ConfirmReplaceSkippedAsync())
-            await Task.Run(() => _services.Sync.WriteNow(requested: true, replaceSkipped: true));
+        await _services.Sync.SyncNowAsync();
         RefreshSyncCard();
     }
-
-    private async Task<bool> ConfirmReplaceSkippedAsync()
-    {
-        var dialog = new ContentDialog
-        {
-            Title = "Substituir o arquivo da pasta?",
-            Content = new TextBlock
-            {
-                Text = "Você alterou aqui algo que não importou da pasta. Gravar agora substitui essa parte no arquivo pela deste computador; o outro computador continua com a dele.",
-                TextWrapping = TextWrapping.Wrap,
-            },
-            PrimaryButtonText = "Substituir",
-            CloseButtonText = "Cancelar",
-            DefaultButton = ContentDialogButton.Close,
-            XamlRoot = Content.XamlRoot,
-        };
-        return await dialog.ShowAsync() == ContentDialogResult.Primary;
-    }
-
-    private async void OnSyncImport(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            var file = await Task.Run(_services.Sync.PeekFolderFile);
-            if (file.Content is not { } content) { RefreshSyncCard(); return; }
-            string? warning = _services.Sync.EncryptionEnabled && !file.Encrypted
-                ? "Este arquivo não está criptografado, embora a criptografia esteja ligada aqui: ele pode ter sido gravado ou alterado sem a sua senha."
-                : null;
-            await ConfirmAndImportAsync(content, parts => _services.Sync.ImportFromFolder(parts), warning);
-            RefreshSyncCard();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BackupFormatException)
-        {
-            ShowBackup("Não foi possível ler o arquivo da pasta", ex.Message, InfoBarSeverity.Error);
-        }
-    }
-
-    // ----------------------------------------------------------- encryption
 
     private async void OnSyncPassword(object sender, RoutedEventArgs e)
     {
         try
         {
-            var file = await Task.Run(_services.Sync.PeekFolderFile);
-            bool locked = file.State is FolderFileState.NeedsPassword or FolderFileState.WrongPassword;
+            bool locked = _services.Sync.Report.Outcome == SyncOutcome.NeedsPassword;
             SyncPasswordResult? result = null;
             // A password that already exists is typed once; a new one twice.
             await AskNewPasswordAsync(confirm: !locked, apply: async typed =>
@@ -348,7 +386,11 @@ public sealed partial class SettingsView
                 result = await Task.Run(() => _services.Sync.SetPassword(typed));
                 return result.Accepted ? null : result.Message;
             });
-            if (result is { Accepted: true }) ShowBackup("Criptografia", result.Message, InfoBarSeverity.Success);
+            if (result is { Accepted: true })
+            {
+                ShowBackup("Criptografia", result.Message, InfoBarSeverity.Success);
+                await _services.Sync.SyncNowAsync();
+            }
             RefreshSyncCard();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -367,7 +409,7 @@ public sealed partial class SettingsView
         body.Children.Add(new TextBlock
         {
             Text = confirm
-                ? $"Pelo menos {BackupCipher.MinPasswordLength} caracteres; uma frase longa é melhor. Se você esquecê-la, não há como abrir o arquivo da pasta (o que está neste computador não é afetado). Ela fica guardada aqui, protegida pelo Windows. Atualize antes o Apparatus dos outros computadores: uma versão anterior substituiria o arquivo criptografado por um sem senha."
+                ? $"Pelo menos {BackupCipher.MinPasswordLength} caracteres; uma frase longa é melhor. Se você esquecê-la, não há como abrir os arquivos da pasta (o que está neste computador não é afetado). Ela fica guardada aqui, protegida pelo Windows. Digite a mesma senha nos outros computadores."
                 : "A mesma senha definida no outro computador.",
             TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75,
         });
@@ -423,7 +465,7 @@ public sealed partial class SettingsView
                 Title = "Desligar a criptografia?",
                 Content = new TextBlock
                 {
-                    Text = "O arquivo da pasta passa a ser gravado sem senha: quem tiver acesso à pasta ou à conta de nuvem poderá ler seus snippets e ações.",
+                    Text = "Os arquivos deste computador na pasta passam a ser gravados sem senha: quem tiver acesso à pasta ou à conta de nuvem poderá ler seus snippets e ações.",
                     TextWrapping = TextWrapping.Wrap,
                 },
                 PrimaryButtonText = "Desligar",
@@ -435,6 +477,7 @@ public sealed partial class SettingsView
 
             var result = await Task.Run(_services.Sync.RemovePassword);
             ShowBackup("Criptografia", result.Message, result.Accepted ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+            await _services.Sync.SyncNowAsync();
             RefreshSyncCard();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

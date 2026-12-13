@@ -517,7 +517,7 @@ internal static class Program
 
     // ---------------------------------------------------------- sync folder
 
-    /// <summary>Starts the real app (isolated profile, no key is pressed) with a sync folder and looks at the file it keeps there.</summary>
+    /// <summary>Starts the real app (isolated profile, no key is pressed) with a sync folder and looks at what it keeps there.</summary>
     private static void SyncChecks(string exe, string root)
     {
         if (Process.GetProcessesByName("Apparatus").Length > 0) { Report.Add("SKIP  sync: an Apparatus instance is already running"); return; }
@@ -525,7 +525,7 @@ internal static class Program
         string profile = Path.Combine(root, "profile"), folder = Path.Combine(root, "sync");
         Directory.CreateDirectory(Path.Combine(profile, "config"));
         Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, Apparatus.Core.Backup.SyncPolicy.FileName);
+        string devices = Path.Combine(folder, Apparatus.Core.Sync.SyncEngine.FolderName);
 
         void Settings() => File.WriteAllText(Path.Combine(profile, "config", "settings.json"), System.Text.Json.JsonSerializer.Serialize(new
         {
@@ -542,31 +542,21 @@ internal static class Program
             Thread.Sleep(500);
         }
 
-        // 1) first start with an empty sync folder: a valid backup appears by itself
+        string[] Files() => Directory.Exists(devices) ? Directory.GetFiles(devices, "*" + Apparatus.Core.Sync.SyncEngine.Extension) : Array.Empty<string>();
+
+        // 1) first start with an empty sync folder: this computer's file appears by itself
         Settings();
         RunApp(16);
-        bool exists = File.Exists(file);
-        Check("the app writes the backup into the sync folder by itself", exists, "no file after 16 s");
-        if (exists)
-        {
-            using var s = File.OpenRead(file);
-            var content = Apparatus.Core.Backup.BackupBundle.Read(s);
-            Check("it is a valid backup from this computer", content.Manifest.Machine == Environment.MachineName && content.SettingsJson is not null, content.Manifest.Machine);
-            Check("it carries the user's settings", content.SettingsJson!.Contains("\"MaxResults\": 9"), "MaxResults missing");
-            Check("it does not carry the sync folder path itself", !content.SettingsJson.Contains(folder.Replace("\\", "\\\\")), "path leaked");
-        }
+        Check("the app writes its file into the sync folder by itself", Files().Length == 1, $"{Files().Length} files after 16 s");
+        if (Files().Length != 1) return;
+        string text = File.ReadAllText(Files()[0]);
+        Check("it names this computer", text.Contains(Environment.MachineName), "machine name missing");
+        Check("it does not carry the sync folder path itself", !text.Contains(folder.Replace("\\", "\\\\")), "path leaked");
 
-        // 2) a newer file from another computer must not be overwritten
-        var foreign = new Apparatus.Core.Backup.BackupContent(
-            new Apparatus.Core.Backup.BackupManifest { Machine = "OUTRO-PC", CreatedUtc = DateTime.UtcNow.AddMinutes(5), Snippets = 0 },
-            "{\"MaxResults\":4}", null, null, null);
-        using (var o = File.Create(file)) Apparatus.Core.Backup.BackupBundle.Write(o, foreign);
-        byte[] before = File.ReadAllBytes(file);
+        // 2) starting again with nothing new writes nothing
+        var written = File.GetLastWriteTimeUtc(Files()[0]);
         RunApp(16);
-        Check("a newer file from another computer is left untouched", File.ReadAllBytes(file).AsSpan().SequenceEqual(before), "the file was overwritten");
-        string log = File.ReadAllText(Path.Combine(profile, "data", "logs", "apparatus.log"));
-        Check("and the app says why", log.Contains("Não gravei") && log.Contains("OUTRO-PC"), "no hold-back message in the log");
-        Check("without importing anything by itself", File.ReadAllText(Path.Combine(profile, "config", "settings.json")).Contains("\"MaxResults\":9"), "settings changed");
+        Check("starting again without changes rewrites nothing", File.GetLastWriteTimeUtc(Files()[0]) == written, "the file was rewritten");
     }
 
     private static int Regex(string text, string needle)
