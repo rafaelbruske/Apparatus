@@ -47,6 +47,17 @@ public sealed class SyncEngineTests : IDisposable
 
         public SyncReport Sync() => Engine.Sync(join: true);
 
+        public string Id => Engine.ThisDevice.Id;
+
+        /// <summary>Says where a snippet exists, and publishes it.</summary>
+        public void Place(string name, SyncAvailability availability)
+        {
+            Engine.SetAvailability(SyncKind.Snippet, Snippet(name).Uid, availability);
+            Engine.Publish();
+        }
+
+        public void OnlyOn(string name, params Pc[] computers) => Place(name, SyncAvailability.On(computers.Select(c => c.Id)));
+
         public Snippet AddSnippet(string name, string content = "texto", string trigger = "") =>
             Machine.Snippets.Save(new Snippet { Name = name, Content = content, Trigger = trigger });
 
@@ -197,22 +208,6 @@ public sealed class SyncEngineTests : IDisposable
         Assert.Equal(";ass", b.Snippet("Assinatura").Trigger);
     }
 
-    [Fact]
-    public void ADefaultSetting_DoesNotOverrideTheOtherComputersChoice()
-    {
-        var a = New("PC-A");
-        var b = New("PC-B");
-        a.Set(s => s.MaxResults = 12);
-        a.Sync();
-
-        var report = b.Sync();
-        a.Sync();
-
-        Assert.Empty(report.Conflicts);
-        Assert.Equal(12, b.Machine.Settings.Current.MaxResults);
-        Assert.Equal(12, a.Machine.Settings.Current.MaxResults);
-    }
-
     // ------------------------------------------------------------------ changes
 
     [Fact]
@@ -249,52 +244,249 @@ public sealed class SyncEngineTests : IDisposable
         Assert.Empty(c.Machine.Snippets.All);
     }
 
+    // ----------------------------------------------- each computer's settings
+
     [Fact]
-    public void DifferentSettingsChangedOnEachSide_BothSurvive()
+    public void Settings_StayOnTheirComputer()
     {
         var (a, b) = Pair();
-
-        a.Set(s => s.MaxResults = 12);
         b.Set(s => s.StartColumns = 8);
+
+        a.Set(s => { s.CaptureEnabled = true; s.MaxResults = 12; });
         a.Sync();
-        b.Sync();
+        var report = b.Sync();
         a.Sync();
 
-        Assert.Equal((12, 8), (a.Machine.Settings.Current.MaxResults, a.Machine.Settings.Current.StartColumns));
-        Assert.Equal((12, 8), (b.Machine.Settings.Current.MaxResults, b.Machine.Settings.Current.StartColumns));
+        var (mine, theirs) = (a.Machine.Settings.Current, b.Machine.Settings.Current);
+        Assert.False(theirs.CaptureEnabled);
+        Assert.Equal((8, 8), (theirs.MaxResults, theirs.StartColumns));
+        Assert.Equal((12, 6), (mine.MaxResults, mine.StartColumns));
+        Assert.Empty(report.Conflicts);
     }
 
     [Fact]
-    public void SettingsOfTheComputer_DoNotTravel()
+    public void AProfile_IsCopiedByGroup_WhenAsked()
     {
         var (a, b) = Pair();
-        b.Set(s => { s.Hotkey = "Ctrl+Alt+B"; s.RunAtStartup = true; });
-
-        a.Set(s => { s.Hotkey = "Ctrl+Alt+A"; s.MaxResults = 11; });
+        a.Set(s => { s.CaptureEnabled = true; s.CaptureFormat = "jpeg"; s.CaptureSaveFolder = "D:\\Capturas"; s.MaxResults = 12; });
         a.Sync();
-        b.Sync();
+        var report = b.Sync();
 
-        Assert.Equal("Ctrl+Alt+B", b.Machine.Settings.Current.Hotkey);
-        Assert.True(b.Machine.Settings.Current.RunAtStartup);
-        Assert.Equal(11, b.Machine.Settings.Current.MaxResults);
+        var offered = Assert.Single(report.Profiles);
+        Assert.Equal(("PC-A", a.Id), (offered.Name, offered.Id));
+        var profile = b.Engine.ProfileOf(offered.Id)!;
+        var differences = b.Engine.Differences(profile);
+        Assert.Contains(differences, d => d.Label == "Captura ligada" && d.Here == "não" && d.There == "sim");
+        Assert.Contains(differences, d => d.Label == "Resultados mostrados");
+        Assert.DoesNotContain(differences, d => d.Name == nameof(AppSettings.CaptureSaveFolder));
+
+        b.Set(s => SyncProfiles.CopyInto(s, profile, new HashSet<string> { SyncProfiles.CaptureGroup }));
+
+        var copied = b.Machine.Settings.Current;
+        Assert.Equal("jpeg", copied.CaptureFormat);
+        Assert.Equal("", copied.CaptureSaveFolder);
+        Assert.Equal(8, copied.MaxResults);
+        Assert.False(copied.CaptureEnabled);   // the program switches it on through its own routine
+        Assert.True(SyncProfiles.TryGet<bool>(profile, nameof(AppSettings.CaptureEnabled), out var on) && on);
     }
 
     [Fact]
-    public void TheListOfOwnSettings_MatchesWhatABackupKeeps()
+    public void EverySetting_IsEitherCopyable_OrDeliberatelyNot()
     {
-        var mine = new AppSettings
+        string[] stays =
         {
-            Hotkey = "x", RunAtStartup = true, IndexRoots = new() { "x" }, SyncFolder = "x", UpdateSource = "x", ClipboardHistory = true,
-            StartMenuEnabled = true, EnabledExtensions = new() { "x" }, GlobalExtensions = new() { "x" }, ExtensionSampleInstalled = true,
-            AssistantEnabled = true, AssistantBaseUrl = "x",
+            "Hotkey", "RunAtStartup", "IndexRoots", "SyncFolder", "UpdateSource", "ClipboardHistory", "StartMenuEnabled",
+            "EnabledExtensions", "GlobalExtensions", "ExtensionSampleInstalled", "AssistantEnabled", "AssistantBaseUrl", "CaptureSaveFolder",
         };
-        var kept = BackupService.KeepMachineSpecific(new AppSettings(), mine);
+        var copyable = SyncProfiles.Groups.SelectMany(g => g.Settings).Select(s => s.Name).Where(n => n != SyncProfiles.PinsName).ToList();
 
-        var different = typeof(AppSettings).GetProperties()
-            .Where(p => System.Text.Json.JsonSerializer.Serialize(p.GetValue(kept)) != System.Text.Json.JsonSerializer.Serialize(p.GetValue(new AppSettings())))
-            .Select(p => p.Name);
+        var every = typeof(AppSettings).GetProperties().Where(p => p.CanWrite).Select(p => p.Name).Order();
 
-        Assert.Equal(SyncLocalData.OwnSettings.Order(), different.Order());
+        Assert.Equal(every, copyable.Concat(stays).Order());
+    }
+
+    [Fact]
+    public void AComputerThatDoesNotOfferItsSettings_PublishesNone()
+    {
+        var (a, b) = Pair();
+        a.Engine.ShareProfile = false;
+        a.Set(s => s.SnippetExcludedProcesses = new() { "sistema-da-empresa" });
+        a.Sync();
+
+        Assert.Empty(b.Sync().Profiles);
+        Assert.DoesNotContain("sistema-da-empresa", File.ReadAllText(a.OwnFile));
+    }
+
+    // ------------------------------------------------------ where items exist
+
+    private string Published() => string.Join("\n", Directory.GetFiles(Path.Combine(_shared.File(""), SyncEngine.FolderName)).Select(File.ReadAllText));
+
+    [Fact]
+    public void AnItemKeptToOneComputer_NeverLeavesIt()
+    {
+        var (a, b) = Pair();
+        a.AddSnippet("da empresa", "segredo-do-trabalho");
+        a.Place("da empresa", SyncAvailability.Here);
+        a.Sync();
+        a.Edit("da empresa", "outro-segredo");
+        a.Sync();
+        b.Sync();
+
+        Assert.Empty(b.Machine.Snippets.All);
+        Assert.DoesNotContain("segredo", Published());
+        Assert.Equal(SyncAvailability.Here, a.Engine.Availability(SyncKind.Snippet, a.Snippet("da empresa").Uid));
+    }
+
+    [Fact]
+    public void KeepingASharedItemHere_WithdrawsItFromTheOthers_AndSharingAgainBringsItBack()
+    {
+        var (a, b) = Pair(pc => pc.AddSnippet("um", "v1"));
+
+        a.Place("um", SyncAvailability.Here);
+        b.Sync();
+        a.Edit("um", "particular");
+        a.Sync();
+        b.Sync();
+        Assert.Empty(b.Machine.Snippets.All);
+        Assert.Equal(1, b.SafetyCopies);
+        Assert.DoesNotContain("particular", Published());
+
+        a.Place("um", SyncAvailability.Everywhere);
+        var report = b.Sync();
+
+        Assert.Empty(report.Conflicts);
+        Assert.Equal("um=particular", b.SnippetList);
+        Assert.Equal("um=particular", a.SnippetList);
+    }
+
+    [Fact]
+    public void AnItemForChosenComputers_ExistsOnlyThere_AndCanBeBroughtOver()
+    {
+        var (a, b) = Pair();
+        var c = New("PC-C");
+        c.Sync();
+        a.AddSnippet("casa", "v1");
+        a.OnlyOn("casa", a, b);
+
+        b.Sync();
+        c.Sync();
+
+        Assert.Equal("casa=v1", b.SnippetList);
+        Assert.Empty(c.Machine.Snippets.All);
+        var away = Assert.Single(c.Engine.Elsewhere());
+        Assert.Equal("casa", away.Name);
+
+        c.Engine.BringHere(away.Kind, away.Uid);
+        c.Engine.Publish();
+        a.Sync();
+        b.Sync();
+        b.Edit("casa", "v2");
+        b.Sync();
+        c.Sync();
+
+        Assert.Equal("casa=v2", c.SnippetList);
+        Assert.Empty(c.Engine.Elsewhere());
+        Assert.Empty(a.Sync().Conflicts);
+    }
+
+    [Fact]
+    public void TakingThisComputerOffAnItem_RemovesItHereOnly_AndIsNotAMassDeletion()
+    {
+        var (a, b) = Pair(pc => { for (int i = 0; i < 6; i++) pc.AddSnippet($"s{i}"); });
+
+        foreach (var name in a.Machine.Snippets.All.Select(s => s.Name).ToList()) a.OnlyOn(name, b);
+        var onA = a.Sync();
+        b.Sync();
+
+        Assert.Equal(SyncOutcome.Synced, onA.Outcome);
+        Assert.Empty(a.Machine.Snippets.All);
+        Assert.Equal(6, b.Machine.Snippets.All.Count);
+        Assert.Equal(6, a.Engine.Elsewhere().Count);
+    }
+
+    [Fact]
+    public void TheSameTrigger_MayMeanOneThingOnEachComputer()
+    {
+        var (a, b) = Pair();
+        a.AddSnippet("Assinatura", "do trabalho", ";ass");
+        a.OnlyOn("Assinatura", a);
+        b.AddSnippet("Assinatura", "de casa", ";ass");
+        b.OnlyOn("Assinatura", b);
+
+        for (int i = 0; i < 2; i++)
+        {
+            a.Sync();
+            b.Sync();
+        }
+
+        Assert.Equal(("do trabalho", ";ass"), (a.Snippet("Assinatura").Content, a.Snippet("Assinatura").Trigger));
+        Assert.Equal(("de casa", ";ass"), (b.Snippet("Assinatura").Content, b.Snippet("Assinatura").Trigger));
+        Assert.Empty(a.Sync().Conflicts);
+        Assert.Empty(b.Sync().Notices);
+    }
+
+    [Fact]
+    public void JoiningWithoutSharing_KeepsWhatOnlyThisComputerHas()
+    {
+        var a = New("PC-A");
+        a.AddSnippet("comum", "igual");
+        a.AddSnippet("de A", "a");
+        a.AddSnippet("assinatura", "de casa");
+        a.Sync();
+        var work = New("PC-B");
+        work.AddSnippet("comum", "igual");
+        work.AddSnippet("da empresa", "segredo-do-trabalho");
+        work.AddSnippet("assinatura", "assinatura-do-trabalho");
+
+        work.Engine.Sync(join: true, shareLocal: false);
+        a.Sync();
+
+        Assert.DoesNotContain("segredo-do-trabalho", Published());
+        Assert.DoesNotContain("assinatura-do-trabalho", Published());
+        Assert.Equal(new[] { "assinatura", "comum", "de A" }, a.Machine.Snippets.All.Select(s => s.Name).Order());
+        Assert.Equal(5, work.Machine.Snippets.All.Count);   // theirs arrived; the two signatures sit side by side
+        Assert.Equal(SyncAvailability.Everywhere, work.Engine.Availability(SyncKind.Snippet, work.Snippet("comum").Uid));
+    }
+
+    [Fact]
+    public void DeletingAPrivateItem_SaysNothing()
+    {
+        var (a, b) = Pair();
+        a.AddSnippet("meu");
+        a.Place("meu", SyncAvailability.Here);
+        a.Sync();
+        string before = File.ReadAllText(a.OwnFile);
+
+        a.Machine.Snippets.Delete(a.Snippet("meu").Id);
+        a.Sync();
+
+        Assert.Equal(before, File.ReadAllText(a.OwnFile));
+    }
+
+    [Fact]
+    public void ADisagreementAboutWhereAnItemExists_SaysSo()
+    {
+        var (a, b) = Pair(pc => pc.AddSnippet("um", "v1"));
+        a.OnlyOn("um", a, b);
+        b.Edit("um", "de B");
+        b.Sync();
+
+        var conflict = Assert.Single(a.Sync().Conflicts);
+
+        Assert.Contains("disponível em: ", conflict.Here);
+        Assert.Contains("todos os computadores", conflict.There);
+    }
+
+    [Fact]
+    public void APinOfAPrivateAction_DoesNotLeaveTheComputer()
+    {
+        var (a, b) = Pair();
+        var action = a.AddAction("acao-da-empresa");
+        a.Engine.SetAvailability(SyncKind.Action, action.Uid, SyncAvailability.Here);
+        a.Machine.Start.Pin(new SearchResult($"action:{action.Id}", ResultKind.Action, action.Name, "", action.Id.ToString()));
+        a.Sync();
+
+        Assert.DoesNotContain("acao-da-empresa", Published());
     }
 
     // ---------------------------------------------------------------- conflicts
@@ -500,6 +692,8 @@ public sealed class SyncEngineTests : IDisposable
         a.Sync();
 
         var report = b.Sync();
+        Assert.True(b.Machine.Start.IsEmpty);   // the menu is each computer's own until copied
+        Assert.Null(b.Engine.CopyStartMenu(b.Engine.ProfileOf(a.Id)!));
 
         Assert.Empty(report.Conflicts);
         var item = b.Machine.Start.Snapshot().Sections.SelectMany(s => s.Items).Single();

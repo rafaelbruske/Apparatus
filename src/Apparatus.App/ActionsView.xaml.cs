@@ -5,6 +5,7 @@ using Apparatus.Core;
 using Apparatus.Core.Actions;
 using Apparatus.Core.Input;
 using Apparatus.Core.Search;
+using Apparatus.Core.Sync;
 using Apparatus.Native;
 using Microsoft.UI.Input;
 using Microsoft.UI.Windowing;
@@ -95,6 +96,7 @@ public sealed partial class ActionsView : UserControl
     private readonly AppServices _services;
     private readonly nint _hwnd;
     private ActionDefinition _current = new();
+    private readonly AvailabilityPicker _availability = new();
     private bool _loading;
     private bool _dirty;
     private bool _revertingSelection;
@@ -112,6 +114,8 @@ public sealed partial class ActionsView : UserControl
         _services = services;
         _hwnd = hwnd;
         InitializeComponent();
+        AvailabilityHost.Children.Add(_availability);
+        _availability.Changed += () => OnEdited(_availability, _availability);
         _icons = new IconCache(DispatcherQueue);
         Steps.CollectionChanged += (_, e) =>
         {
@@ -276,6 +280,7 @@ public sealed partial class ActionsView : UserControl
         ScopeBox.SelectedIndex = (int)action.Scope;
         ScopeAppsBox.Text = string.Join(", ", action.ScopeApps);
         OnErrorBox.SelectedIndex = (int)action.OnError;
+        _availability.Load(_services.Sync, SyncKind.Action, action.Uid, existing: action.Id != 0);
 
         Steps.Clear();
         foreach (var s in action.Steps) Steps.Add(new StepListItem(s, NameOfApp));
@@ -296,7 +301,7 @@ public sealed partial class ActionsView : UserControl
     // by comparing what the editor holds now with what it held when the action was loaded.
     private string? _baseline;   // null = never saved (a new template or a duplicate): always counts as unsaved
 
-    private string Fingerprint() => System.Text.Json.JsonSerializer.Serialize(ReadEditor());
+    private string Fingerprint() => System.Text.Json.JsonSerializer.Serialize(ReadEditor()) + _availability.Key;
 
     private bool HasUnsavedChanges() => _dirty && (_baseline is null || Fingerprint() != _baseline);
 
@@ -375,7 +380,7 @@ public sealed partial class ActionsView : UserControl
 
         var draft = ReadEditor();
         bool valid = _services.Actions.Validate(draft) is null;
-        SaveButton.IsEnabled = _dirty && valid;
+        SaveButton.IsEnabled = _dirty && valid && _availability.Value is not null;
         DiscardButton.IsEnabled = _dirty;
     }
 
@@ -951,11 +956,23 @@ public sealed partial class ActionsView : UserControl
     {
         try
         {
+            var availability = _availability.Value ?? SyncAvailability.Everywhere;
             var saved = _services.Actions.Save(ReadEditor());
-            LoadEditor(saved.Clone());
+            string? problem = _services.Sync.SetAvailability(SyncKind.Action, saved.Uid, availability);
             RefreshCategories();
+            if (_services.Actions.Get(saved.Id) is null)
+            {
+                // It now belongs to other computers only.
+                _dirty = false;
+                LoadEditor(new ActionDefinition());
+                RefreshList(null);
+                ShowStatus("Ação salva. Ela saiu deste computador e fica nos escolhidos.", InfoBarSeverity.Success);
+                return true;
+            }
+            LoadEditor(saved.Clone());
             RefreshList(saved.Id);
-            ShowStatus(saved.Hotkey.Length > 0 ? "Ação salva. O atalho já está valendo." : "Ação salva.", InfoBarSeverity.Success);
+            if (problem is null) ShowStatus(saved.Hotkey.Length > 0 ? "Ação salva. O atalho já está valendo." : "Ação salva.", InfoBarSeverity.Success);
+            else ShowStatus($"Ação salva, mas o “Disponível em” não mudou: {problem}", InfoBarSeverity.Error);
             return true;
         }
         catch (ActionValidationException ex)

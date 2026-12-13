@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Apparatus.Core;
 using Apparatus.Core.Search;
 using Apparatus.Core.Snippets;
+using Apparatus.Core.Sync;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Windows.Graphics;
@@ -33,6 +34,7 @@ public sealed partial class SnippetsView : UserControl
     private readonly AppServices _services;
     private readonly nint _hwnd;
     private Snippet _current = new();
+    private readonly AvailabilityPicker _availability = new();
     private bool _loading;
     private bool _dirty;
     private bool _revertingSelection;
@@ -59,6 +61,8 @@ public sealed partial class SnippetsView : UserControl
         _services = services;
         _hwnd = hwnd;
         InitializeComponent();
+        AvailabilityHost.Children.Add(_availability);
+        _availability.Changed += () => OnEdited(_availability, _availability);
 
         foreach (var (label, text) in _variables)
         {
@@ -192,6 +196,7 @@ public sealed partial class SnippetsView : UserControl
         ModeBox.SelectedIndex = (int)snippet.Mode;
         FavoriteSwitch.IsOn = snippet.Favorite;
         ContentBox.Text = snippet.Content;
+        _availability.Load(_services.Sync, SyncKind.Snippet, snippet.Uid, existing: snippet.Id != 0);
         Status.IsOpen = false;
         _dirty = false;
         _baseline = Fingerprint();
@@ -207,7 +212,7 @@ public sealed partial class SnippetsView : UserControl
     private string Fingerprint() => string.Join("\u001f",
         NameBox.Text, TriggerBox.Text.Trim(), AutoExpandSwitch.IsOn, CategoryBox.Text.Trim(),
         string.Join(",", TagsBox.Text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)),
-        ModeBox.SelectedIndex, FavoriteSwitch.IsOn, ContentBox.Text);
+        ModeBox.SelectedIndex, FavoriteSwitch.IsOn, ContentBox.Text, _availability.Key);
 
     private bool HasUnsavedChanges() => _dirty && (_baseline is null || Fingerprint() != _baseline);
 
@@ -293,7 +298,7 @@ public sealed partial class SnippetsView : UserControl
             ? ""
             : "Campos pedidos ao inserir: " + string.Join(", ", template.Fields.Select(f => f.IsChoice ? $"{f.Label} (lista)" : f.Label));
 
-        SaveButton.IsEnabled = _dirty && problem is null && NameBox.Text.Trim().Length > 0;
+        SaveButton.IsEnabled = _dirty && problem is null && NameBox.Text.Trim().Length > 0 && _availability.Value is not null;
         DiscardButton.IsEnabled = _dirty;
     }
 
@@ -322,11 +327,23 @@ public sealed partial class SnippetsView : UserControl
     {
         try
         {
+            var availability = _availability.Value ?? SyncAvailability.Everywhere;
             var saved = _services.Snippets.Save(ReadEditor());
-            LoadEditor(saved.Clone());
+            string? problem = _services.Sync.SetAvailability(SyncKind.Snippet, saved.Uid, availability);
             RefreshCategories();
+            if (_services.Snippets.Get(saved.Id) is null)
+            {
+                // It now belongs to other computers only.
+                _dirty = false;
+                BeginNew();
+                RefreshList(null);
+                ShowStatus("Snippet salvo. Ele saiu deste computador e fica nos escolhidos.", InfoBarSeverity.Success);
+                return true;
+            }
+            LoadEditor(saved.Clone());
             RefreshList(saved.Id);
-            ShowStatus("Snippet salvo.", InfoBarSeverity.Success);
+            if (problem is null) ShowStatus("Snippet salvo.", InfoBarSeverity.Success);
+            else ShowStatus($"Snippet salvo, mas o “Disponível em” não mudou: {problem}", InfoBarSeverity.Error);
             return true;
         }
         catch (SnippetValidationException ex)

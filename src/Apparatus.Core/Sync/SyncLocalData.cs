@@ -2,7 +2,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using Apparatus.Core.Actions;
-using Apparatus.Core.Backup;
 using Apparatus.Core.Search;
 using Apparatus.Core.Settings;
 using Apparatus.Core.Snippets;
@@ -14,22 +13,12 @@ namespace Apparatus.Core.Sync;
 internal sealed record ApplyResult(Dictionary<string, string> Held, string? Note);
 
 /// <summary>
-/// This computer's snippets, actions, settings and Start menu seen as items, and the way back. An item never carries a local
-/// number: pinned actions are named by identity.
+/// This computer's data as the sync sees it: snippets and actions as items, settings and the Start menu as a profile. Nothing
+/// that leaves here carries a local number: pinned actions are named by identity.
 /// </summary>
 public sealed class SyncLocalData
 {
     public const string PinPrefix = "action:uid:";
-    public const string LayoutUid = "layout";
-
-    /// <summary>Settings that are each computer's own: the ones a backup strips and the ones an import keeps.</summary>
-    internal static readonly IReadOnlySet<string> OwnSettings = new HashSet<string>(StringComparer.Ordinal)
-    {
-        nameof(AppSettings.Hotkey), nameof(AppSettings.RunAtStartup), nameof(AppSettings.IndexRoots), nameof(AppSettings.SyncFolder),
-        nameof(AppSettings.UpdateSource), nameof(AppSettings.ClipboardHistory), nameof(AppSettings.StartMenuEnabled),
-        nameof(AppSettings.EnabledExtensions), nameof(AppSettings.GlobalExtensions), nameof(AppSettings.ExtensionSampleInstalled),
-        nameof(AppSettings.AssistantEnabled), nameof(AppSettings.AssistantBaseUrl),
-    };
 
     /// <summary>Steps that cannot open, run or type anything: an action made only of these needs no approval.</summary>
     private static readonly IReadOnlySet<StepKind> HarmlessSteps = new HashSet<StepKind>
@@ -71,32 +60,57 @@ public sealed class SyncLocalData
 
     // ----------------------------------------------------------------- reading
 
-    /// <summary>Every item of this computer, by kind and identity.</summary>
+    /// <summary>Every snippet and action of this computer, by kind and identity.</summary>
     internal Dictionary<(SyncKind Kind, string Uid), string> Export()
     {
         var items = new Dictionary<(SyncKind, string), string>();
         foreach (var s in _snippets.All) items[(SyncKind.Snippet, s.Uid)] = Payload(s);
         foreach (var a in _actions.All) items[(SyncKind.Action, a.Uid)] = Payload(a);
-        foreach (var (name, value) in Settings(_settings.Current)) items[(SyncKind.Setting, name)] = value;
-        items[(SyncKind.StartMenu, LayoutUid)] = Layout();
         return items;
     }
 
-    internal string? ExportOne(SyncKind kind, string uid) => kind switch
+    internal string? ExportOne(SyncKind kind, string uid) => kind == SyncKind.Snippet
+        ? _snippets.All.FirstOrDefault(s => s.Uid == uid) is { } s ? Payload(s) : null
+        : _actions.All.FirstOrDefault(a => a.Uid == uid) is { } a ? Payload(a) : null;
+
+    /// <summary>This computer's settings and Start menu, to offer to others.</summary>
+    /// <param name="privateActions">Actions kept to this computer: their pins do not leave it either.</param>
+    internal SyncProfile Profile(IReadOnlySet<string> privateActions) => new()
     {
-        SyncKind.Snippet => _snippets.All.FirstOrDefault(s => s.Uid == uid) is { } s ? Payload(s) : null,
-        SyncKind.Action => _actions.All.FirstOrDefault(a => a.Uid == uid) is { } a ? Payload(a) : null,
-        SyncKind.Setting => Settings(_settings.Current).GetValueOrDefault(uid),
-        _ => Layout(),
+        Settings = SyncProfiles.Export(_settings.Current),
+        StartMenu = _start.Seeded || !_start.IsEmpty ? StartMenu(privateActions) : null,
     };
 
-    /// <summary>Whether this is still what a computer has before the user touches anything (so it must not override another's).</summary>
-    internal bool IsUntouched(SyncKind kind, string uid, string payload) => kind switch
+    /// <summary>What copying the profile would change here, group by group.</summary>
+    internal List<ProfileDifference> Differences(SyncProfile theirs)
     {
-        SyncKind.Setting => Settings(new AppSettings()).GetValueOrDefault(uid) == payload,
-        SyncKind.StartMenu => !_start.Seeded && _start.IsEmpty,
-        _ => false,
-    };
+        var mine = SyncProfiles.Export(_settings.Current);
+        var differences = new List<ProfileDifference>();
+        foreach (var group in SyncProfiles.Groups)
+        {
+            foreach (var (name, label) in group.Settings)
+            {
+                if (name == SyncProfiles.PinsName)
+                {
+                    string here = StartMenu(new HashSet<string>());
+                    if (theirs.StartMenu is { } there && !SyncPayload.SameStartMenu(here, there))
+                        differences.Add(new(group.Id, name, label, Pins(here), Pins(there)));
+                }
+                else if (theirs.Settings.TryGetValue(name, out var value) && mine.TryGetValue(name, out var current) && !SyncPayload.Same(current, value))
+                {
+                    differences.Add(new(group.Id, name, label, SyncProfiles.Show(current), SyncProfiles.Show(value)));
+                }
+            }
+        }
+        return differences;
+    }
+
+    private static string Pins(string layout)
+    {
+        var data = Read<LayoutData>(layout);
+        var titles = (data.Sections ?? new()).SelectMany(s => s.Items ?? new()).Select(i => i.Title).ToList();
+        return titles.Count == 0 ? "(nenhum)" : Short(string.Join(", ", titles));
+    }
 
     private static string Canonical<T>(T value) => SyncPayload.Canonical(JsonSerializer.SerializeToNode(value, Portable));
 
@@ -106,22 +120,19 @@ public sealed class SyncLocalData
     private static string Payload(ActionDefinition a) =>
         Canonical(new ActionData(a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps));
 
-    private static Dictionary<string, string> Settings(AppSettings settings)
-    {
-        var node = (JsonObject)JsonSerializer.SerializeToNode(settings, SettingsStore.JsonOptions)!;
-        return node.Where(p => !OwnSettings.Contains(p.Key)).ToDictionary(p => p.Key, p => SyncPayload.Canonical(p.Value));
-    }
-
-    private string Layout()
+    private string StartMenu(IReadOnlySet<string> privateActions)
     {
         var layout = _start.Snapshot();
         var actions = _actions.All.ToDictionary(a => $"action:{a.Id}", a => a.Uid);
-        PinData Pin(StartItem i) => i.Kind == ResultKind.Action && actions.TryGetValue(i.Key, out var uid)
-            ? new(i.Kind, PinPrefix + uid, i.Title, i.Subtitle, uid, i.Icon)
-            : new(i.Kind, i.Key, i.Title, i.Subtitle, i.Payload, i.Icon);
+        PinData? Pin(StartItem i)
+        {
+            if (i.Kind != ResultKind.Action || !actions.TryGetValue(i.Key, out var uid))
+                return new(i.Kind, i.Key, i.Title, i.Subtitle, i.Payload, i.Icon);
+            return privateActions.Contains(uid) ? null : new(i.Kind, PinPrefix + uid, i.Title, i.Subtitle, uid, i.Icon);
+        }
         return Canonical(new LayoutData(
-            layout.Sections.Select(s => new SectionData(s.Id, s.Name, s.Items.Select(Pin).ToList())).ToList(),
-            layout.Quick.Select(Pin).ToList()));
+            layout.Sections.Select(s => new SectionData(s.Id, s.Name, s.Items.Select(Pin).OfType<PinData>().ToList())).ToList(),
+            layout.Quick.Select(Pin).OfType<PinData>().ToList()));
     }
 
     // ----------------------------------------------------------------- writing
@@ -212,21 +223,8 @@ public sealed class SyncLocalData
         if (Read<ActionData>(payload).Enabled && Action(uid) is { } action) Enable(action.Id);
     }
 
-    internal void ApplySettings(IReadOnlyDictionary<string, string> values)
-    {
-        var current = _settings.Current;
-        var node = (JsonObject)JsonSerializer.SerializeToNode(current, SettingsStore.JsonOptions)!;
-        foreach (var (name, value) in values)
-        {
-            // A setting of a newer version is kept in the sync data, not applied.
-            if (node.ContainsKey(name) && !OwnSettings.Contains(name)) node[name] = SyncPayload.Parse(value);
-        }
-        var updated = node.Deserialize<AppSettings>(SettingsStore.JsonOptions) ?? throw new JsonException("configurações vazias");
-        _settings.Update(BackupService.KeepMachineSpecific(updated, current));
-    }
-
-    /// <summary>Replaces the Start menu. Pins of actions this computer does not have are left out of its copy.</summary>
-    internal ApplyResult ApplyLayout(string payload)
+    /// <summary>Replaces the Start menu. Pins of actions this computer does not have are left out; returns which, or null.</summary>
+    internal string? ApplyStartMenu(string payload)
     {
         var data = Read<LayoutData>(payload);
         var actions = _actions.All.ToDictionary(a => a.Uid);
@@ -258,8 +256,8 @@ public sealed class SyncLocalData
             Quick = (data.Quick ?? new()).Select(Item).OfType<StartItem>().ToList(),
         };
         _start.ImportJson(JsonSerializer.Serialize(layout, StartLayoutStore.Json));
-        return new ApplyResult(new(), missing.Count == 0 ? null
-            : $"Menu Iniciar: fixados de ações que não estão neste computador ficaram de fora ({string.Join(", ", missing.Distinct())}).");
+        return missing.Count == 0 ? null
+            : $"Fixados de ações que não estão neste computador ficaram de fora: {string.Join(", ", missing.Distinct())}.";
     }
 
     // ----------------------------------------------------------------- helpers
@@ -272,21 +270,14 @@ public sealed class SyncLocalData
     internal static string Describe(SyncKind kind, string? payload)
     {
         if (payload is null) return "apagado";
-        var node = SyncPayload.Parse(payload);
-        switch (kind)
+        if (kind == SyncKind.Snippet)
         {
-            case SyncKind.Snippet:
-                string trigger = SyncPayload.Text(node, "trigger");
-                return Short((trigger.Length > 0 ? trigger + "  " : "") + SyncPayload.Text(node, "content"));
-            case SyncKind.Action:
-                var data = Read<ActionData>(payload);
-                return Short(Steps(data.Steps ?? new()) + (data.Hotkey is { Length: > 0 } h ? $"  ({h})" : ""));
-            case SyncKind.Setting:
-                return Short(payload);
-            default:
-                var layout = Read<LayoutData>(payload);
-                return Short(string.Join(", ", (layout.Sections ?? new()).SelectMany(s => s.Items ?? new()).Select(i => i.Title)));
+            var node = SyncPayload.Parse(payload);
+            string trigger = SyncPayload.Text(node, "trigger");
+            return Short((trigger.Length > 0 ? trigger + "  " : "") + SyncPayload.Text(node, "content"));
         }
+        var data = Read<ActionData>(payload);
+        return Short(Steps(data.Steps ?? new()) + (data.Hotkey is { Length: > 0 } h ? $"  ({h})" : ""));
     }
 
     /// <summary>What an action does, step by step, with the values that matter (the program, the script, the text).</summary>

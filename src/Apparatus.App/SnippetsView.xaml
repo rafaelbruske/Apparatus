@@ -105,6 +105,8 @@
                     <TextBox x:Name="TagsBox" Grid.Column="1" Header="Tags (separadas por vírgula)" TextChanged="OnEdited" />
                 </Grid>
 
+                <StackPanel x:Name="AvailabilityHost" />
+
                 <Grid ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
