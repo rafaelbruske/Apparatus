@@ -828,7 +828,7 @@
 
                     <TextBlock Text="Pasta de sincronização" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock
-                        Text="Escolha uma pasta que o Google Drive, o OneDrive, o Dropbox ou similar já sincronize. O Apparatus grava lá o backup depois de cada alteração; no outro computador, você importa quando quiser. Um computador nunca sobrescreve alterações mais novas do outro sem você ter importado antes."
+                        Text="Escolha uma pasta que o Google Drive, o OneDrive, o Dropbox ou similar já sincronize. O Apparatus grava lá o backup quando algo muda aqui; no outro computador, você importa quando quiser. Um computador nunca sobrescreve alterações mais novas do outro sem você ter importado antes, e o que você não importar continua no arquivo."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />

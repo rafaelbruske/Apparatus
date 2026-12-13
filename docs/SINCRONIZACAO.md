@@ -8,7 +8,7 @@ com um arquivo; este documento acompanha a evolução a partir de 08/12/2026.
 Configurações → Backup e sincronização.
 
 - **Pasta de sincronização:** uma pasta que o Google Drive para computador, o OneDrive, o Dropbox ou similar já sincronize. O
-  Apparatus grava `Apparatus.apparatus` lá depois de cada alteração; no outro computador, a importação é manual.
+  Apparatus grava `Apparatus.apparatus` lá quando há algo novo neste computador; no outro computador, a importação é manual.
 - **Criptografia da pasta (opcional, desligada por padrão):** ao escolher uma pasta sem arquivo, o programa pergunta se você quer
   definir uma senha, antes de gravar qualquer coisa. Depois: "Definir senha…", "Trocar senha…", "Desligar criptografia" e, num
   computador que ainda não tem a senha, "Digitar senha…".
@@ -20,11 +20,30 @@ Configurações → Backup e sincronização.
 
 ## Regras (`SyncPolicy`, `SyncFolder`)
 
+### Quando o arquivo é regravado
+
+Só quando este computador tem algo que o arquivo não tem **e** que mudou aqui (ou quando o usuário usa "Gravar agora"). Abrir o
+programa ou importar não regrava nada. A comparação é do **conteúdo** (`SyncContent`): não contam a data, o nome do computador,
+o número local das ações nem os ajustes que não viajam. Até 13/12/2026 cada gravação mudava a data do arquivo mesmo sem novidade,
+e dois computadores ficavam se revezando: cada um obrigava o outro a importar antes de gravar.
+
+### Importação parcial
+
+O que não foi marcado na importação **continua no arquivo como estava**: as gravações seguintes levam as partes daqui junto com
+essas, sem tocar nelas. Os fixados do menu Iniciar são religados às ações certas quando o menu vem de um lado e as ações do outro.
+Se você **alterar aqui** uma parte que não importou, a gravação espera: "Gravar agora" pergunta antes de substituir essa parte no
+arquivo, ou importe-a. Enquanto a parte não é importada nem alterada, o que só este computador tem nela não vai para a pasta.
+
+O menu Iniciar importado sem as ações perde os fixados que dependem delas, por isso também conta como não importado.
+
+### Quando a gravação é recusada
+
 Um computador **não substitui** o arquivo da pasta quando:
 
 1. há alterações de outro computador que ele ainda não importou;
 2. o arquivo é criptografado e ele não tem a senha certa;
-3. o arquivo não pode ser lido (ainda chegando, danificado ou de uma versão mais nova).
+3. o arquivo não pode ser lido (ainda chegando, danificado ou de uma versão mais nova);
+4. a gravação substituiria uma parte que não foi importada e que foi alterada aqui (até o usuário confirmar).
 
 Antes de 08/12/2026, um arquivo ilegível era tratado como ausente e sobrescrito.
 
@@ -68,6 +87,7 @@ Core    ItemIdentity.cs               o identificador de snippets e ações
         Backup/SyncPasswordStore.cs   a senha neste computador
         Backup/SyncFolder.cs          ler, gravar, importar, definir e remover a senha
         Backup/SyncPolicy.cs          quando é permitido substituir o arquivo
+        Backup/SyncContent.cs         comparar conteúdos e montar o que vai para o arquivo
 App     SyncService.cs                temporizadores e avisos
         SettingsView.Backup.cs        o cartão e as janelas
 ```
@@ -82,6 +102,19 @@ App     SyncService.cs                temporizadores e avisos
 - **Não verificado:** a escolha de pasta (e a pergunta da senha que vem depois), "Importar backup…" com arquivo criptografado,
   "Trocar senha…", a lista de snippets no editor de ações, os avisos na área de notificação, dois computadores de verdade e uma
   pasta real do Google Drive/OneDrive/Dropbox. `Apparatus.E2E.Start --sync` não foi rodado (exige fechar o Apparatus instalado).
+
+## Verificação (13/12/2026)
+
+- **Unitários:** `SyncFolderWriteTests` (dois computadores com numeração e ajustes diferentes; sem novidade não regrava;
+  importação parcial preserva o resto, inclusive os fixados; confirmação; troca de senha).
+- **Na tela, perfis isolados, por automação de interface:** abrir de novo sem mudanças não altera o arquivo; importar sem as
+  configurações e "Gravar agora" não alteram o arquivo; depois de mudar um ajuste que não importou, a gravação espera, "Cancelar"
+  mantém o arquivo e "Substituir" grava. O "outro computador" foi simulado trocando o nome no manifesto do arquivo.
+- **Não verificado:** dois computadores de verdade, uma pasta real de nuvem e a atualização a partir de uma instalação que já
+  sincronizava (se o conteúdo daqui for diferente do arquivo, pode haver **uma** regravação logo depois de atualizar).
+
+**Continua valendo:** saber se um arquivo é novo ainda depende da data gravada nele, então um computador com o relógio atrasado
+pode ter a alteração substituída sem aviso. Uma versão anterior na mesma pasta volta a regravar sem necessidade: atualize todos.
 
 ## O que falta
 

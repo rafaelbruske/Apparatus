@@ -274,7 +274,7 @@ public sealed partial class SettingsView
             else if (await Task.Run(_services.Sync.HasUnseenChanges))
                 ShowBackup("A pasta já tem um backup de outro computador", "Use “Importar da pasta…” para trazê-lo; depois o Apparatus passa a gravar por cima.", InfoBarSeverity.Informational);
             else
-                await Task.Run(_services.Sync.WriteNow);
+                await Task.Run(() => _services.Sync.WriteNow(requested: true));
             RefreshSyncCard();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -291,8 +291,28 @@ public sealed partial class SettingsView
 
     private async void OnSyncNow(object sender, RoutedEventArgs e)
     {
-        await Task.Run(_services.Sync.WriteNow);
+        var result = await Task.Run(() => _services.Sync.WriteNow(requested: true));
+        if (result?.Decision == SyncDecision.HoldBackSkipped && await ConfirmReplaceSkippedAsync())
+            await Task.Run(() => _services.Sync.WriteNow(requested: true, replaceSkipped: true));
         RefreshSyncCard();
+    }
+
+    private async Task<bool> ConfirmReplaceSkippedAsync()
+    {
+        var dialog = new ContentDialog
+        {
+            Title = "Substituir o arquivo da pasta?",
+            Content = new TextBlock
+            {
+                Text = "Você alterou aqui algo que não importou da pasta. Gravar agora substitui essa parte no arquivo pela deste computador; o outro computador continua com a dele.",
+                TextWrapping = TextWrapping.Wrap,
+            },
+            PrimaryButtonText = "Substituir",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
     }
 
     private async void OnSyncImport(object sender, RoutedEventArgs e)

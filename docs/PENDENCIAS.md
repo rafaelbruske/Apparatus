@@ -385,9 +385,15 @@ Pendências do módulo (atualizado em 25/11/2026):
   antiga, e uma segunda tentativa dizia "criptografado com outra senha"; ao **desligar** a criptografia, o computador perdia a senha do
   arquivo que continuava criptografado. Agora `SetPassword` e `RemovePassword` gravam primeiro e só então guardam ou apagam a senha: se
   a gravação falha, nada muda (a tela mostra o erro e dá para tentar de novo). Se for a gravação da senha local que falhar depois do
-  arquivo, o arquivo já está com a senha nova e digitá-la de novo é aceito ("Senha aceita"). **Escritos e ainda não executados:** 3 testes
-  em `SyncEncryptionTests` (falha de gravação ao definir, trocar e desligar; a falha é simulada segurando o `.tmp` aberto). **Falta:**
-  rodar a suíte e conferir na tela, com uma pasta somente leitura.
+  arquivo, o arquivo já está com a senha nova e digitá-la de novo é aceito ("Senha aceita"). Os 3 testes em `SyncEncryptionTests`
+  (falha de gravação ao definir, trocar e desligar; a falha é simulada segurando o `.tmp` aberto) passam (13/12/2026). **Falta:**
+  conferir na tela, com uma pasta somente leitura.
+- **Sincronização: vai e volta entre computadores e importação parcial (13/12/2026, a pedido do dono; corrigido):** cada gravação
+  mudava a data do arquivo mesmo sem novidade (depois de importar e ao abrir o programa), e um computador ficava obrigando o outro a
+  importar. E importar só uma parte marcava o arquivo como visto, então a gravação seguinte apagava dele o resto. Agora só grava com
+  novidade, o que não foi importado continua no arquivo, e substituí-lo exige confirmação (`docs/SINCRONIZACAO.md`). **Não
+  verificado:** dois computadores e nuvem de verdade; atualização de uma instalação que já sincronizava (pode regravar uma vez).
+  **Continua em aberto:** um computador com o relógio atrasado pode ter a alteração substituída sem aviso (resolve-se na mesclagem).
 - **Item fixado no menu Iniciar rodava outra ação depois de importar um backup (08/12/2026, achado ao planejar a sincronização; corrigido):**
   o fixado guardava o número local da ação, e no outro computador esse número podia ser de outra (num teste, "Abrir relatorio" executava
   "Desligar o PC"). Valia para "Importar backup" e "Importar da pasta". Agora os fixados são traduzidos ao importar (`docs/FASE6.md`).
@@ -483,7 +489,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1155 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1167 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
