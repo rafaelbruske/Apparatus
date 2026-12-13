@@ -92,9 +92,9 @@ public sealed class SyncEngine
     public bool EncryptionEnabled => _password.IsEnabled;
 
     /// <summary>Read, merge and publish in one go.</summary>
-    public SyncReport Sync(bool join = false)
+    public SyncReport Sync(bool join = false, bool shareLocal = true)
     {
-        var report = Run(Read(), join);
+        var report = Run(Read(), join, shareLocal);
         Publish();
         return report;
     }
@@ -173,7 +173,8 @@ public sealed class SyncEngine
 
     /// <summary>Takes in the snapshot: notes what changed here, applies what came from others.</summary>
     /// <param name="join">The user agreed to combine this computer's data with the folder's.</param>
-    public SyncReport Run(SyncSnapshot snapshot, bool join = false)
+    /// <param name="shareLocal">When joining: false keeps to this computer what only it has.</param>
+    public SyncReport Run(SyncSnapshot snapshot, bool join = false, bool shareLocal = true)
     {
         lock (_gate)
         {
@@ -187,17 +188,22 @@ public sealed class SyncEngine
                 _state.Published = "";
             }
             if (snapshot.PasswordUnreadable || (!_password.IsEnabled && snapshot.Locked > 0)) return Report(SyncOutcome.NeedsPassword);
-            if (!_state.Joined && !join && snapshot.Others.Count + snapshot.Locked > 0)
-                return Report(snapshot.Others.Count == 0 ? SyncOutcome.NeedsPassword : SyncOutcome.NeedsJoin);
+            foreach (var other in snapshot.Others) _state.Devices[other.DeviceId] = other.DeviceName;
+            // With the memory lost, what was private is unknown: even an empty storage is joined only when the user says so.
+            if (!_state.Joined && !join && (_state.Lost || snapshot.Others.Count + snapshot.Locked > 0))
+                return Report(snapshot.Others.Count == 0 && snapshot.Locked > 0 ? SyncOutcome.NeedsPassword : SyncOutcome.NeedsJoin);
             // Files that are there but cannot be read yet must not pass for an empty storage, which would be joined without asking.
             if (!_state.Joined && !join && snapshot.Unreadable + snapshot.Newer > 0) return Report(SyncOutcome.Failed);
+            bool joining = !_state.Joined;
             _state.Joined = true;
+            _state.Lost = false;
 
             if (HeldDeletion() is { } held) return held;
             _deletionConfirmed = false;
 
             int changes = _merge.Scan();
-            _merge.Merge(snapshot.Others);
+            _merge.Merge(snapshot.Others, sharing: !joining || shareLocal);
+            if (joining && !shareLocal) _merge.KeepPrivate(snapshot.Others);
             int received = Apply(retry: changes > 0);
             _mayPublish = true;
             return Report(SyncOutcome.Synced) with { Received = received };
@@ -248,6 +254,8 @@ public sealed class SyncEngine
             Approvals = approvals,
             Notices = notices,
             Devices = _last.Others.Select(f => f.DeviceName).ToList(),
+            Profiles = _last.Others.Where(f => f.Profile is not null).Select(f => new SyncDevice(f.DeviceId, f.DeviceName))
+                .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
         };
     }
 
@@ -255,16 +263,112 @@ public sealed class SyncEngine
     {
         var record = _state.Records[(c.Kind, c.Uid)];
         var payload = SyncPayload.Parse(record.Payload ?? c.Payload);
-        string title = c.Kind switch
-        {
-            SyncKind.Setting => $"Ajuste “{c.Uid}”",
-            SyncKind.StartMenu => "Menu Iniciar",
-            SyncKind.Snippet => $"Snippet “{SyncPayload.Text(payload, "name")}”",
-            _ => $"Ação “{SyncPayload.Text(payload, "name")}”",
-        };
+        string name = SyncPayload.Text(payload, "name");
+        string title = c.Kind == SyncKind.Snippet ? $"Snippet “{name}”" : $"Ação “{name}”";
+        // Where it exists is only worth saying when that is part of the disagreement.
+        bool differ = !SyncPayload.SameDevices(record.Devices, c.Devices);
+        string Where(SyncEntry e) => differ && !e.Deleted ? $" · disponível em: {Names(e.Devices)}" : "";
         return new SyncConflictInfo(SyncMerge.Id(c), c.Kind, title, c.DeviceName, record.Deleted, c.Deleted,
-            SyncLocalData.Describe(c.Kind, record.Payload), SyncLocalData.Describe(c.Kind, c.Payload),
-            c.Kind is SyncKind.Snippet or SyncKind.Action && !record.Deleted && !c.Deleted);
+            SyncLocalData.Describe(c.Kind, record.Payload) + Where(record), SyncLocalData.Describe(c.Kind, c.Payload) + Where(c),
+            !record.Deleted && !c.Deleted);
+    }
+
+    private string Names(IReadOnlyList<string>? devices) => devices is null
+        ? "todos os computadores"
+        : string.Join(", ", devices.Select(d => d == _state.DeviceId ? _machine : _state.Devices.GetValueOrDefault(d, "outro computador")));
+
+    // ------------------------------------------------------ where items exist
+
+    /// <summary>This computer, as the others know it.</summary>
+    public SyncDevice ThisDevice
+    {
+        get { lock (_gate) return new(_state.DeviceId, _machine); }
+    }
+
+    /// <summary>The other computers seen so far.</summary>
+    public IReadOnlyList<SyncDevice> OtherDevices
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _state.Devices.Where(d => d.Key != _state.DeviceId).Select(d => new SyncDevice(d.Key, d.Value))
+                    .OrderBy(d => d.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            }
+        }
+    }
+
+    public SyncAvailability Availability(SyncKind kind, string uid)
+    {
+        lock (_gate) return _merge.Availability(kind, uid);
+    }
+
+    /// <summary>Says on which computers an item exists, and applies here what follows from it.</summary>
+    public void SetAvailability(SyncKind kind, string uid, SyncAvailability availability)
+    {
+        lock (_gate)
+        {
+            _merge.SetAvailability(kind, uid, availability);
+            Apply(retry: false);
+        }
+    }
+
+    /// <summary>Shared items this computer does not have because they are for others.</summary>
+    public IReadOnlyList<SyncElsewhere> Elsewhere()
+    {
+        lock (_gate)
+        {
+            return _state.Records.Values
+                .Where(r => !r.Deleted && !r.OnlyHere && !_merge.IsForHere(r) && r.Payload is not null)
+                .Select(r => new SyncElsewhere(r.Kind, r.Uid, SyncPayload.Text(SyncPayload.Parse(r.Payload), "name"),
+                    r.Devices!.Select(d => _state.Devices.GetValueOrDefault(d, "outro computador")).ToList()))
+                .OrderBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+        }
+    }
+
+    /// <summary>Adds this computer to the ones an item is for.</summary>
+    public void BringHere(SyncKind kind, string uid)
+    {
+        lock (_gate)
+        {
+            var availability = _merge.Availability(kind, uid);
+            if (availability.Devices is { } devices) SetAvailability(kind, uid, SyncAvailability.On(devices.Append(_state.DeviceId)));
+        }
+    }
+
+    // --------------------------------------------------------------- profiles
+
+    /// <summary>Whether this computer's settings and Start menu are offered to the others.</summary>
+    public bool ShareProfile
+    {
+        get { lock (_gate) return _state.ShareProfile; }
+        set
+        {
+            lock (_gate)
+            {
+                _state.ShareProfile = value;
+                _state.Save(_stateFile);
+            }
+        }
+    }
+
+    /// <summary>What another computer offered the last time the storage was read; null when it offers nothing.</summary>
+    public SyncProfile? ProfileOf(string deviceId)
+    {
+        lock (_gate) return _last.Others.FirstOrDefault(f => f.DeviceId == deviceId)?.Profile;
+    }
+
+    /// <summary>What copying the profile would change here.</summary>
+    public IReadOnlyList<ProfileDifference> Differences(SyncProfile profile)
+    {
+        lock (_gate) return _local.Differences(profile);
+    }
+
+    /// <summary>Replaces this computer's Start menu with the profile's; returns what had to be left out, or null.</summary>
+    public string? CopyStartMenu(SyncProfile profile)
+    {
+        lock (_gate) return profile.StartMenu is { } menu ? _local.ApplyStartMenu(menu) : null;
     }
 
     // ----------------------------------------------------------------- choices
@@ -351,17 +455,23 @@ public sealed class SyncEngine
 
     private (byte[] Json, string Device) OwnFile()
     {
+        var privateActions = _state.Records.Values.Where(r => r.Kind == SyncKind.Action && r.OnlyHere).Select(r => r.Uid).ToHashSet();
         var file = new SyncDeviceFile
         {
             DeviceId = _state.DeviceId,
             DeviceName = _machine,
             Aliases = new(_state.Aliases.OrderBy(a => a.Key, StringComparer.Ordinal)),
+            Profile = _state.ShareProfile ? _local.Profile(privateActions) : null,
             Items = _state.Records.Values
                 .Where(r => r.Version.Count > 0)
                 .OrderBy(r => r.Kind).ThenBy(r => r.Uid, StringComparer.Ordinal)
                 .Select(r => new SyncEntry
                 {
-                    Kind = r.Kind, Uid = r.Uid, Deleted = r.Deleted, Payload = r.Payload, ChangedBy = r.ChangedBy,
+                    // A private item that was shared before is only said to be gone; its content never leaves again.
+                    Kind = r.Kind, Uid = r.Uid, ChangedBy = r.ChangedBy,
+                    Deleted = r.Deleted || r.OnlyHere,
+                    Payload = r.Deleted || r.OnlyHere ? null : r.Payload,
+                    Devices = r.Devices?.ToList(),
                     Version = new(r.Version.OrderBy(v => v.Key, StringComparer.Ordinal)),
                 })
                 .ToList(),

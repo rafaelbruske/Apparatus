@@ -34,12 +34,15 @@ internal sealed class SyncMerge
     /// <summary>Snippets and actions that were here and are not anymore.</summary>
     public List<SyncRecord> Vanished(IReadOnlyDictionary<(SyncKind, string), string> local) =>
         _state.Records.Values
-            .Where(r => r.Kind is SyncKind.Snippet or SyncKind.Action && !r.Deleted && r.Applied is not null && !local.ContainsKey((r.Kind, r.Uid)))
+            .Where(r => !r.Deleted && r.Applied is not null && !local.ContainsKey((r.Kind, r.Uid)))
             .ToList();
 
     public bool IsMassDeletion(IReadOnlyList<SyncRecord> vanished) => vanished.GroupBy(r => r.Kind).Any(g =>
         g.Count() >= MassDeletionMinimum
         && g.Count() * 2 > _state.Records.Values.Count(r => r.Kind == g.Key && !r.Deleted && r.Applied is not null));
+
+    /// <summary>Whether the item is meant to exist on this computer.</summary>
+    public bool IsForHere(SyncEntry entry) => entry.Devices is null || entry.Devices.Contains(Me);
 
     /// <summary>Records the changes made on this computer. Returns how many there were.</summary>
     public int Scan()
@@ -49,45 +52,109 @@ internal sealed class SyncMerge
 
         foreach (var record in Vanished(local))
         {
-            record.Deleted = true;
             record.Payload = record.Applied = record.Note = null;
             record.Pending = false;
             record.Held.Clear();
+            record.Deleted = true;
+            // Deleting a private item says nothing to anyone.
+            if (record.OnlyHere)
+            {
+                if (record.Version.Count == 0) _state.Records.Remove((record.Kind, record.Uid));
+                continue;
+            }
             Bump(record);
             changes++;
         }
 
         foreach (var ((kind, uid), payload) in local)
         {
-            if (!_state.Records.TryGetValue((kind, uid), out var record))
-            {
-                record = new SyncRecord { Kind = kind, Uid = uid, Payload = payload, Applied = payload };
-                if (!_local.IsUntouched(kind, uid, payload))
-                {
-                    Bump(record);
-                    changes++;
-                }
-                _state.Records[(kind, uid)] = record;
-                continue;
-            }
-            if (record.Applied is not null && SyncPayload.Same(kind, payload, record.Applied)) continue;
-            // A received version that could not be applied here must not be replaced by an edit of the older copy.
-            if (record.Pending && record.Applied is not null)
-            {
-                record.Applied = payload;
-                continue;
-            }
-
-            string published = Restore(record, payload);
-            record.Applied = payload;
-            if (!record.Deleted && SyncPayload.Same(kind, published, record.Payload)) continue;
-            record.Payload = published;
-            record.Deleted = record.Pending = false;
-            if (record.Held.Count == 0) record.Note = null;
-            Bump(record);
-            changes++;
+            if (ScanOne(kind, uid, payload)) changes++;
         }
         return changes;
+    }
+
+    private bool ScanOne(SyncKind kind, string uid, string payload)
+    {
+        if (!_state.Records.TryGetValue((kind, uid), out var record))
+        {
+            record = new SyncRecord { Kind = kind, Uid = uid, Payload = payload, Applied = payload };
+            Bump(record);
+            _state.Records[(kind, uid)] = record;
+            return true;
+        }
+        if (record.OnlyHere)
+        {
+            record.Payload = record.Applied = payload;
+            record.Deleted = false;
+            return false;
+        }
+        if (record.Applied is not null && SyncPayload.Same(payload, record.Applied)) return false;
+        // A received version that could not be applied here must not be replaced by an edit of the older copy.
+        if (record.Pending && record.Applied is not null)
+        {
+            record.Applied = payload;
+            return false;
+        }
+
+        string published = Restore(record, payload);
+        record.Applied = payload;
+        // The user brought back, or imported, something that was not meant to be here: from now on it is.
+        bool arrived = !IsForHere(record);
+        if (arrived) record.Devices!.Add(Me);
+        if (!arrived && !record.Deleted && SyncPayload.Same(published, record.Payload)) return false;
+        record.Payload = published;
+        record.Deleted = record.Pending = false;
+        if (record.Held.Count == 0) record.Note = null;
+        Bump(record);
+        return true;
+    }
+
+    // ------------------------------------------------------- where it exists
+
+    public SyncAvailability Availability(SyncKind kind, string uid) =>
+        !_state.Records.TryGetValue((kind, uid), out var record) ? SyncAvailability.Everywhere
+        : record.OnlyHere ? SyncAvailability.Here
+        : record.Devices is null ? SyncAvailability.Everywhere : SyncAvailability.On(record.Devices);
+
+    /// <summary>Says on which computers an item exists. What this changes here is applied by <see cref="ApplyPending"/>.</summary>
+    public void SetAvailability(SyncKind kind, string uid, SyncAvailability availability)
+    {
+        bool known = _state.Records.ContainsKey((kind, uid));
+        if (_local.ExportOne(kind, uid) is { } payload) ScanOne(kind, uid, payload);
+        if (!_state.Records.TryGetValue((kind, uid), out var record)) return;
+
+        if (availability.OnlyHere)
+        {
+            if (record.OnlyHere) return;
+            // Others are told to drop what they were given; something never published stays unknown to them.
+            if (!known) record.Version.Clear();
+            else if (record.Version.Count > 0) Bump(record);
+            record.OnlyHere = true;
+            record.Devices = null;
+            _state.Conflicts.RemoveAll(c => c.Kind == kind && c.Uid == uid);
+            return;
+        }
+
+        var devices = availability.Devices?.Distinct().Order(StringComparer.Ordinal).ToList();
+        if (devices is { Count: 0 }) return;   // an item has to be somewhere
+        if (!record.OnlyHere && SyncPayload.SameDevices(record.Devices, devices)) return;
+        record.OnlyHere = false;
+        record.Devices = devices;
+        record.Deleted = false;
+        Bump(record);
+        record.Pending = IsForHere(record) ? record.Applied is null : record.Applied is not null;
+    }
+
+    /// <summary>After joining without sharing: what only this computer has stays private.</summary>
+    public void KeepPrivate(IEnumerable<SyncDeviceFile> others)
+    {
+        var shared = others.SelectMany(f => f.Items).Where(e => !e.Deleted).Select(e => (e.Kind, Resolve(e.Uid))).ToHashSet();
+        foreach (var record in _state.Records.Values.Where(r => !r.Deleted && r.Applied is not null && !shared.Contains((r.Kind, r.Uid))))
+        {
+            record.OnlyHere = true;
+            record.Devices = null;
+            record.Version.Clear();
+        }
     }
 
     private void Bump(SyncEntry entry)
@@ -115,7 +182,8 @@ internal sealed class SyncMerge
 
     // ---------------------------------------------------- what came from others
 
-    public void Merge(IEnumerable<SyncDeviceFile> files)
+    /// <param name="sharing">False when joining without sharing: then only identical items are taken as one.</param>
+    public void Merge(IEnumerable<SyncDeviceFile> files, bool sharing = true)
     {
         var ordered = files.OrderBy(f => f.DeviceId, StringComparer.Ordinal).ToList();
         foreach (var file in ordered)
@@ -125,13 +193,13 @@ internal sealed class SyncMerge
 
         foreach (var file in ordered)
         {
-            var theirs = file.Items.Select(e => (e.Kind, Resolve(e.Kind, e.Uid))).ToHashSet();
+            var theirs = file.Items.Select(e => (e.Kind, Resolve(e.Uid))).ToHashSet();
             foreach (var entry in file.Items)
             {
-                string uid = Resolve(entry.Kind, entry.Uid);
-                if (!_state.Records.ContainsKey((entry.Kind, uid)) && !entry.Deleted && entry.Kind is SyncKind.Snippet or SyncKind.Action)
+                string uid = Resolve(entry.Uid);
+                if (!_state.Records.ContainsKey((entry.Kind, uid)) && !entry.Deleted && IsForHere(entry))
                 {
-                    uid = Unify(entry.Kind, uid, entry.Payload, theirs);
+                    uid = Unify(entry, uid, file.DeviceId, theirs, sharing);
                     theirs.Add((entry.Kind, uid));
                 }
                 Take(entry, uid, file);
@@ -146,25 +214,30 @@ internal sealed class SyncMerge
         {
             _state.Records[key] = new SyncRecord
             {
-                Kind = entry.Kind, Uid = uid, Payload = entry.Payload, Deleted = entry.Deleted,
-                Version = new(entry.Version), ChangedBy = entry.ChangedBy, Pending = !entry.Deleted,
+                Kind = entry.Kind, Uid = uid, Payload = entry.Payload, Deleted = entry.Deleted, Devices = entry.Devices?.ToList(),
+                Version = new(entry.Version), ChangedBy = entry.ChangedBy, Pending = !entry.Deleted && IsForHere(entry),
             };
             return;
         }
+        if (record.OnlyHere) return;   // this computer's copy is its own
 
         var order = VersionVector.Compare(record.Version, entry.Version);
         if (order == VersionVector.Order.Before)
         {
-            bool nothingToDo = record.Applied is not null && !entry.Deleted && SyncPayload.Same(entry.Kind, record.Payload, entry.Payload);
+            bool wanted = !entry.Deleted && IsForHere(entry);
+            bool nothingToDo = wanted
+                ? record.Applied is not null && !record.Deleted && SyncPayload.Same(record.Payload, entry.Payload)
+                : record.Applied is null;
             record.Payload = entry.Payload;
             record.Deleted = entry.Deleted;
+            record.Devices = entry.Devices?.ToList();
             record.Version = new(entry.Version);
             record.ChangedBy = entry.ChangedBy;
             record.Pending = !nothingToDo;
         }
         else if (order == VersionVector.Order.Concurrent)
         {
-            if (SyncPayload.Same(entry.Kind, record.Payload, entry.Payload))
+            if (SyncPayload.SameVersion(record, entry))
             {
                 record.Version = VersionVector.Merge(record.Version, entry.Version);
             }
@@ -173,8 +246,8 @@ internal sealed class SyncMerge
                 _state.Conflicts.RemoveAll(c => c.Kind == entry.Kind && c.Uid == uid && c.DeviceId == file.DeviceId);
                 _state.Conflicts.Add(new SyncConflict
                 {
-                    Kind = entry.Kind, Uid = uid, Payload = entry.Payload, Deleted = entry.Deleted, Version = new(entry.Version),
-                    ChangedBy = entry.ChangedBy, DeviceId = file.DeviceId, DeviceName = file.DeviceName,
+                    Kind = entry.Kind, Uid = uid, Payload = entry.Payload, Deleted = entry.Deleted, Devices = entry.Devices?.ToList(),
+                    Version = new(entry.Version), ChangedBy = entry.ChangedBy, DeviceId = file.DeviceId, DeviceName = file.DeviceName,
                 });
             }
         }
@@ -187,7 +260,7 @@ internal sealed class SyncMerge
         foreach (var conflict in _state.Conflicts.Where(c => c.Kind == record.Kind && c.Uid == record.Uid).ToList())
         {
             bool seen = VersionVector.Compare(conflict.Version, record.Version) is VersionVector.Order.Before or VersionVector.Order.Equal;
-            bool agrees = SyncPayload.Same(record.Kind, record.Payload, conflict.Payload);
+            bool agrees = SyncPayload.SameVersion(record, conflict);
             if (!seen && !agrees) continue;
             if (!seen) record.Version = VersionVector.Merge(record.Version, conflict.Version);
             _state.Conflicts.Remove(conflict);
@@ -198,18 +271,19 @@ internal sealed class SyncMerge
 
     /// <summary>
     /// A snippet or action created on each computer on its own (the examples of a first run, or the same thing typed twice):
-    /// when each side has exactly one by that name the other does not know, they are one item. The smaller identity is kept,
-    /// so both computers choose the same.
+    /// when each side has exactly one by that name the other does not know, and both are meant for both, they are one item. The
+    /// smaller identity is kept, so both computers choose the same.
     /// </summary>
-    private string Unify(SyncKind kind, string uid, string? payload, ISet<(SyncKind, string)> theirs)
+    private string Unify(SyncEntry entry, string uid, string device, ISet<(SyncKind, string)> theirs, bool sharing)
     {
-        string name = Name(payload);
+        string name = Name(entry.Payload);
         if (name.Length == 0) return uid;
         var same = _state.Records.Values
-            .Where(r => r.Kind == kind && !r.Deleted && r.Applied is not null && !theirs.Contains((kind, r.Uid))
+            .Where(r => r.Kind == entry.Kind && !r.Deleted && !r.OnlyHere && r.Applied is not null && !theirs.Contains((r.Kind, r.Uid))
+                && (r.Devices is null || r.Devices.Contains(device))
                 && Name(r.Payload).Equals(name, StringComparison.CurrentCultureIgnoreCase))
             .Take(2).ToList();
-        if (same.Count != 1) return uid;
+        if (same.Count != 1 || (!sharing && !SyncPayload.Same(same[0].Payload, entry.Payload))) return uid;
 
         string mine = same[0].Uid;
         if (string.CompareOrdinal(uid, mine) < 0)
@@ -230,9 +304,8 @@ internal sealed class SyncMerge
         if (string.CompareOrdinal(kept, old) < 0) _state.Aliases[old] = kept;
     }
 
-    private string Resolve(SyncKind kind, string uid)
+    private string Resolve(string uid)
     {
-        if (kind is not (SyncKind.Snippet or SyncKind.Action)) return uid;
         while (_state.Aliases.TryGetValue(uid, out var next)) uid = next;
         return uid;
     }
@@ -241,7 +314,7 @@ internal sealed class SyncMerge
     {
         foreach (var record in _state.Records.Values.ToList())
         {
-            string kept = Resolve(record.Kind, record.Uid);
+            string kept = Resolve(record.Uid);
             if (kept == record.Uid) continue;
             if (!_state.Records.ContainsKey((record.Kind, kept))) Move(record, kept);
             else if (record.Applied is null)
@@ -272,17 +345,15 @@ internal sealed class SyncMerge
     public int ApplyPending(bool retry, ISet<string>? trusted = null)
     {
         var due = _state.Records.Values
-            .Where(r => r.Pending || (retry && !r.Deleted && (r.Held.ContainsKey("trigger") || r.Held.ContainsKey("hotkey"))))
+            .Where(r => r.Pending || (retry && r.Applied is not null && (r.Held.ContainsKey("trigger") || r.Held.ContainsKey("hotkey"))))
             .ToList();
-        if (due.Any(r => r.Kind == SyncKind.Action)
-            && _state.Records.TryGetValue((SyncKind.StartMenu, SyncLocalData.LayoutUid), out var layout) && layout.Note is not null && !due.Contains(layout))
-            due.Add(layout);   // its missing pins may have arrived
+        bool Wanted(SyncRecord r) => !r.Deleted && IsForHere(r);
 
         int changed = 0;
-        foreach (var record in due.Where(r => r.Deleted)) changed += Apply(record, () => Delete(record));
-        foreach (var record in due.Where(r => !r.Deleted && r.Kind == SyncKind.Snippet).ToList())
+        foreach (var record in due.Where(r => !Wanted(r))) changed += Apply(record, () => Delete(record));
+        foreach (var record in due.Where(r => Wanted(r) && r.Kind == SyncKind.Snippet).ToList())
             changed += Apply(record, () => Take(record, _local.ApplySnippet(record.Uid, record.Payload!)));
-        foreach (var record in due.Where(r => !r.Deleted && r.Kind == SyncKind.Action).ToList())
+        foreach (var record in due.Where(r => Wanted(r) && r.Kind == SyncKind.Action).ToList())
         {
             bool own = trusted?.Contains(record.Uid) == true;
             changed += Apply(record, () =>
@@ -291,9 +362,6 @@ internal sealed class SyncMerge
                 else Take(record, _local.ApplyAction(record.Uid, record.Payload!, record.Held.ContainsKey("enabled")));
             });
         }
-        changed += ApplySettings(due.Where(r => !r.Deleted && r.Kind == SyncKind.Setting).ToList());
-        foreach (var record in due.Where(r => !r.Deleted && r.Kind == SyncKind.StartMenu))
-            changed += Apply(record, () => Take(record, _local.ApplyLayout(record.Payload!)));
         return changed;
     }
 
@@ -322,29 +390,8 @@ internal sealed class SyncMerge
         {
             record.Note = $"Um item recebido não pôde ser aplicado neste computador: {ex.Message}";
         }
-        record.Applied = record.Deleted && !record.Pending ? null : _local.ExportOne(record.Kind, record.Uid);
+        record.Applied = _local.ExportOne(record.Kind, record.Uid);
         return record.Applied == before ? 0 : 1;
-    }
-
-    private int ApplySettings(IReadOnlyList<SyncRecord> records)
-    {
-        if (records.Count == 0) return 0;
-        var before = records.ToDictionary(r => r, r => r.Applied);
-        try
-        {
-            _local.ApplySettings(records.ToDictionary(r => r.Uid, r => r.Payload!));
-            foreach (var record in records)
-            {
-                record.Pending = false;
-                record.Note = null;
-            }
-        }
-        catch (JsonException ex)
-        {
-            foreach (var record in records) record.Note = $"Um ajuste recebido não pôde ser aplicado: {ex.Message}";
-        }
-        foreach (var record in records) record.Applied = _local.ExportOne(record.Kind, record.Uid);
-        return records.Count(r => r.Applied != before[r]);
     }
 
     // ----------------------------------------------------------------- choices
@@ -367,6 +414,7 @@ internal sealed class SyncMerge
         record.Version = VersionVector.Merge(record.Version, conflict.Version);
         record.Payload = conflict.Payload;
         record.Deleted = conflict.Deleted;
+        record.Devices = conflict.Devices?.ToList();
         record.Pending = true;
         record.Held.Remove("trigger");
         record.Held.Remove("hotkey");
@@ -384,7 +432,11 @@ internal sealed class SyncMerge
         {
             if (copy.ContainsKey(field)) copy[field] = "";
         }
-        var record = new SyncRecord { Kind = conflict.Kind, Uid = ItemIdentity.New(), Payload = SyncPayload.Canonical(copy), Pending = true };
+        var mine = _state.Records[(conflict.Kind, conflict.Uid)];
+        var record = new SyncRecord
+        {
+            Kind = conflict.Kind, Uid = ItemIdentity.New(), Payload = SyncPayload.Canonical(copy), Devices = mine.Devices?.ToList(), Pending = true,
+        };
         Bump(record);
         _state.Records[(record.Kind, record.Uid)] = record;
         KeepMine(conflict);

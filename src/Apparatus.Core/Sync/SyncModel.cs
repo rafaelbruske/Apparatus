@@ -5,9 +5,21 @@ public enum SyncKind
 {
     Snippet,
     Action,
-    Setting,
-    StartMenu,
 }
+
+/// <summary>On which computers a snippet or action exists.</summary>
+/// <param name="OnlyHere">Never leaves this computer.</param>
+/// <param name="Devices">The computers it is for; null is every computer.</param>
+public sealed record SyncAvailability(bool OnlyHere, IReadOnlyList<string>? Devices = null)
+{
+    public static readonly SyncAvailability Everywhere = new(false);
+    public static readonly SyncAvailability Here = new(true);
+
+    public static SyncAvailability On(IEnumerable<string> devices) => new(false, devices.ToList());
+}
+
+/// <summary>A shared item that is not on this computer, and the computers that have it.</summary>
+public sealed record SyncElsewhere(SyncKind Kind, string Uid, string Name, IReadOnlyList<string> On);
 
 /// <summary>
 /// Which changes of each computer a version of an item includes (a version vector). Clocks differ between computers, so dates
@@ -49,7 +61,7 @@ public class SyncEntry
 {
     public SyncKind Kind { get; set; }
 
-    /// <summary>The identity of a snippet or action, the property name of a setting, or "layout" for the Start menu.</summary>
+    /// <summary>The identity of the snippet or action.</summary>
     public string Uid { get; set; } = "";
 
     public Dictionary<string, long> Version { get; set; } = new();
@@ -61,6 +73,9 @@ public class SyncEntry
 
     /// <summary>Name of the computer that made this version (for the user, never for decisions).</summary>
     public string ChangedBy { get; set; } = "";
+
+    /// <summary>The computers the item is for (ids); null is every computer.</summary>
+    public List<string>? Devices { get; set; }
 }
 
 /// <summary>The file each computer writes: everything it knows, including what was deleted.</summary>
@@ -78,6 +93,9 @@ public sealed class SyncDeviceFile
     public Dictionary<string, string> Aliases { get; set; } = new();
 
     public List<SyncEntry> Items { get; set; } = new();
+
+    /// <summary>This computer's settings and Start menu, for others to copy; null when the user does not offer them.</summary>
+    public SyncProfile? Profile { get; set; }
 }
 
 /// <summary>An item as this computer remembers it, in its local folder.</summary>
@@ -97,6 +115,9 @@ public sealed class SyncRecord : SyncEntry
 
     /// <summary>A received change still to be applied to the local data.</summary>
     public bool Pending { get; set; }
+
+    /// <summary>The user keeps this item to this computer: what happens to it is never published.</summary>
+    public bool OnlyHere { get; set; }
 }
 
 /// <summary>Another computer's version of an item that was also changed here: both are kept until the user chooses.</summary>
@@ -145,4 +166,7 @@ public sealed record SyncReport(SyncOutcome Outcome)
     public IReadOnlyList<string> Devices { get; init; } = Array.Empty<string>();
 
     public int Vanished { get; init; }
+
+    /// <summary>Computers whose settings can be copied.</summary>
+    public IReadOnlyList<SyncDevice> Profiles { get; init; } = Array.Empty<SyncDevice>();
 }

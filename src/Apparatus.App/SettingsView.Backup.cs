@@ -44,6 +44,9 @@ public sealed partial class SettingsView
         SyncNoticesText.Visibility = Show(report.Notices.Count > 0);
         ShowApprovals(report.Approvals);
         ShowConflicts(report.Conflicts);
+        ShowElsewhere(sync.IsActive ? sync.Elsewhere() : Array.Empty<SyncElsewhere>());
+        SyncShareProfile.IsChecked = sync.ShareProfile;
+        SyncCopyButton.IsEnabled = report.Profiles.Count > 0;
 
         bool on = sync.EncryptionEnabled;
         bool locked = report.Outcome == SyncOutcome.NeedsPassword;
@@ -113,6 +116,97 @@ public sealed partial class SettingsView
             if (c.CanKeepBoth) buttons.Children.Add(Choice("Manter os dois", $"SyncKeepBoth{i}", () => _services.Sync.ResolveAsync(c.Id, SyncChoice.KeepBoth)));
             SyncConflicts.Children.Add(buttons);
         }
+    }
+
+    private void ShowElsewhere(IReadOnlyList<SyncElsewhere> items)
+    {
+        SyncElsewhere.Children.Clear();
+        SyncElsewhere.Visibility = Show(items.Count > 0);
+        if (items.Count == 0) return;
+        SyncElsewhere.Children.Add(Line("Itens que não estão neste computador", 1, bold: true));
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            string kind = item.Kind == SyncKind.Snippet ? "Snippet" : "Ação";
+            SyncElsewhere.Children.Add(Line($"{kind} “{item.Name}” — em {string.Join(", ", item.On)}"));
+            SyncElsewhere.Children.Add(Choice("Trazer para cá", $"SyncBring{i}", () => _services.Sync.BringHereAsync(item.Kind, item.Uid)));
+        }
+    }
+
+    // ------------------------------------------------------- copying settings
+
+    private void OnSyncShareProfile(object sender, RoutedEventArgs e) => _services.Sync.ShareProfile = SyncShareProfile.IsChecked == true;
+
+    private async void OnSyncCopyProfile(object sender, RoutedEventArgs e)
+    {
+        var computers = _services.Sync.Report.Profiles;
+        if (computers.Count == 0) return;
+
+        var from = new ComboBox { Header = "Copiar de", ItemsSource = computers.Select(c => c.Name).ToList(), Width = 320 };
+        AutomationProperties.SetAutomationId(from, "ProfileFrom");
+        var groups = new StackPanel { Spacing = 4 };
+        var chosen = new List<(CheckBox Box, string Group)>();
+        var body = new StackPanel
+        {
+            Spacing = 10,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Marque o que trazer. A cópia é feita uma vez: depois, cada computador continua com os seus ajustes. Pastas e o que é próprio desta máquina não são copiados.",
+                    TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75,
+                },
+                from, groups,
+            },
+        };
+        var dialog = new ContentDialog
+        {
+            Title = "Copiar ajustes de outro computador",
+            Content = new ScrollViewer { Content = body, MaxHeight = 440 },
+            PrimaryButtonText = "Copiar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Close,
+            XamlRoot = Content.XamlRoot,
+        };
+        SyncProfile? profile = null;
+
+        void List()
+        {
+            groups.Children.Clear();
+            chosen.Clear();
+            profile = from.SelectedIndex >= 0 ? _services.Sync.ProfileOf(computers[from.SelectedIndex].Id) : null;
+            var differences = profile is null ? Array.Empty<ProfileDifference>() : _services.Sync.Differences(profile);
+            foreach (var group in SyncProfiles.Groups)
+            {
+                var mine = differences.Where(d => d.GroupId == group.Id).ToList();
+                if (mine.Count == 0) continue;
+                var box = new CheckBox { Content = group.Title };
+                AutomationProperties.SetAutomationId(box, $"ProfileGroup_{group.Id}");
+                box.Click += (_, _) => dialog.IsPrimaryButtonEnabled = chosen.Any(c => c.Box.IsChecked == true);
+                chosen.Add((box, group.Id));
+                groups.Children.Add(box);
+                foreach (var d in mine) groups.Children.Add(Line($"{d.Label}: {d.Here} → {d.There}"));
+            }
+            if (chosen.Count == 0) groups.Children.Add(Line("Não há diferenças para copiar."));
+            dialog.IsPrimaryButtonEnabled = false;
+        }
+
+        from.SelectionChanged += (_, _) => List();
+        from.SelectedIndex = 0;
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || profile is null) return;
+
+        try
+        {
+            var problems = _services.Sync.CopyProfile(profile, chosen.Where(c => c.Box.IsChecked == true).Select(c => c.Group).ToHashSet());
+            ShowBackup("Ajustes copiados", problems.Count == 0 ? "Pronto. Uma cópia de segurança do estado anterior foi gravada." : string.Join(" ", problems),
+                problems.Count == 0 ? InfoBarSeverity.Success : InfoBarSeverity.Warning);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ShowBackup("Não foi possível copiar", ex.Message, InfoBarSeverity.Error);
+        }
+        LoadFromSettings();
+        RefreshSyncCard();
     }
 
     private void ShowBackup(string title, string message, InfoBarSeverity severity)
@@ -425,15 +519,32 @@ public sealed partial class SettingsView
 
     private async Task ConfirmJoinAsync()
     {
+        var share = new CheckBox { Content = "Compartilhar os snippets e ações que já estão neste computador", IsChecked = true };
+        AutomationProperties.SetAutomationId(share, "SyncShareLocal");
+        var devices = _services.Sync.Report.Devices;
+        var text = new TextBlock
+        {
+            Text = (devices.Count > 0 ? $"{_services.Sync.Place} tem dados de {string.Join(", ", devices)}. " : "")
+                + "Os snippets e ações dos dois lados são juntados; onde houver diferença, você escolhe. Daí em diante as alterações "
+                + "(inclusive exclusões) passam de um computador para o outro sozinhas. Uma cópia de segurança deste computador é feita antes. "
+                + "Os ajustes e o menu Iniciar continuam sendo os deste computador.",
+            TextWrapping = TextWrapping.Wrap,
+        };
         var dialog = new ContentDialog
         {
             Title = "Combinar com os dados que já existem?",
-            Content = new TextBlock
+            Content = new StackPanel
             {
-                Text = $"{_services.Sync.Place} tem dados de {string.Join(", ", _services.Sync.Report.Devices)}. Os snippets e ações dos dois lados são juntados; "
-                    + "onde houver diferença, você escolhe. Daí em diante as alterações (inclusive exclusões) passam de um computador para o outro sozinhas. "
-                    + "Uma cópia de segurança deste computador é feita antes.",
-                TextWrapping = TextWrapping.Wrap,
+                Spacing = 12,
+                Children =
+                {
+                    text, share,
+                    new TextBlock
+                    {
+                        Text = "Desmarque num computador de trabalho: o que só existe aqui fica “Só neste computador”.",
+                        TextWrapping = TextWrapping.Wrap, FontSize = 12, Opacity = 0.75,
+                    },
+                },
             },
             PrimaryButtonText = "Combinar",
             CloseButtonText = "Agora não",
@@ -441,7 +552,7 @@ public sealed partial class SettingsView
             XamlRoot = Content.XamlRoot,
         };
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
-        await _services.Sync.SyncNowAsync(join: true);
+        await _services.Sync.SyncNowAsync(join: true, shareLocal: share.IsChecked == true);
         LoadFromSettings();
     }
 

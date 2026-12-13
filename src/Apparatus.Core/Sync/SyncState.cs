@@ -21,6 +21,15 @@ internal sealed class SyncState
 
     public List<SyncConflict> Conflicts { get; set; } = new();
 
+    /// <summary>Other computers seen, id to name, to choose from when saying where an item is available.</summary>
+    public Dictionary<string, string> Devices { get; set; } = new();
+
+    /// <summary>Whether this computer's settings and Start menu are offered to the others.</summary>
+    public bool ShareProfile { get; set; } = true;
+
+    /// <summary>The state existed and could not be read: what was private is unknown, so nothing is published without asking.</summary>
+    public bool Lost { get; set; }
+
     /// <summary>Hash of what was last written to this computer's file.</summary>
     public string Published { get; set; } = "";
 
@@ -44,7 +53,7 @@ internal sealed class SyncState
         {
             AppLog.Warn($"Reading the sync state failed: {ex.Message}");
         }
-        state ??= new SyncState();
+        state ??= new SyncState { Lost = File.Exists(file) };
         // A profile copied to another computer must not write over the file of the one it came from.
         if (state.DeviceId.Length == 0 || !state.Machine.Equals(machine, StringComparison.OrdinalIgnoreCase))
         {

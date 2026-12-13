@@ -118,6 +118,8 @@
 
                 <ComboBox x:Name="CategoryBox" Header="Categoria (opcional)" IsEditable="True" Width="320" TextSubmitted="OnCategorySubmitted" SelectionChanged="OnEdited" />
 
+                <StackPanel x:Name="AvailabilityHost" />
+
                 <!-- hotkey -->
                 <StackPanel Spacing="8">
                     <TextBlock Text="Atalho de teclado" Style="{StaticResource BodyStrongTextBlockStyle}" />

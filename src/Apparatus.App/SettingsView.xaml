@@ -828,7 +828,7 @@
 
                     <TextBlock Text="Sincronização entre computadores" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock
-                        Text="Use o seu Google Drive direto, ou uma pasta que o OneDrive, o Dropbox, o Google Drive ou similar já sincronize: o mesmo lugar em todos os computadores. As alterações de snippets, ações, ajustes e menu Iniciar passam de um para o outro sozinhas. Cada computador grava só o próprio arquivo; o que for alterado nos dois vira uma pergunta, sem perder nenhuma versão."
+                        Text="Use o seu Google Drive direto, ou uma pasta que o OneDrive, o Dropbox, o Google Drive ou similar já sincronize: o mesmo lugar em todos os computadores. As alterações de snippets e ações passam de um para o outro sozinhas (cada item tem um “Disponível em” no editor). Ajustes e menu Iniciar são de cada computador: você copia de outro quando quiser. O que for alterado nos dois vira uma pergunta, sem perder nenhuma versão."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />
@@ -853,6 +853,11 @@
                     <StackPanel x:Name="SyncApprovals" Spacing="6" Visibility="Collapsed" />
                     <StackPanel x:Name="SyncConflicts" Spacing="6" Visibility="Collapsed" />
                     <TextBlock x:Name="SyncNoticesText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Visibility="Collapsed" />
+                    <StackPanel x:Name="SyncElsewhere" Spacing="6" Visibility="Collapsed" />
+
+                    <TextBlock Text="Ajustes deste computador" FontWeight="SemiBold" Margin="0,8,0,0" />
+                    <CheckBox x:Name="SyncShareProfile" Content="Oferecer os ajustes e o menu Iniciar deste computador aos outros" Click="OnSyncShareProfile" />
+                    <Button x:Name="SyncCopyButton" Content="Copiar ajustes de outro computador…" Click="OnSyncCopyProfile" />
 
                     <TextBlock Text="Criptografia" FontWeight="SemiBold" Margin="0,8,0,0" />
                     <TextBlock x:Name="SyncCryptoText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />

@@ -3,6 +3,8 @@ using System.Diagnostics;
 using System.Security.Cryptography;
 using Apparatus.Core;
 using Apparatus.Core.Backup;
+using Apparatus.Core.Input;
+using Apparatus.Core.Settings;
 using Apparatus.Core.Sync;
 using Apparatus.Core.Sync.Google;
 using Microsoft.UI.Dispatching;
@@ -24,6 +26,7 @@ public sealed class SyncService : IDisposable
     private const int SafetyCopiesKept = 10;
 
     private readonly AppServices _services;
+    private readonly BackupService _backup;
     private readonly SyncEngine _engine;
     private readonly DispatcherQueue _ui;
     private readonly SemaphoreSlim _running = new(1, 1);
@@ -41,6 +44,7 @@ public sealed class SyncService : IDisposable
     public SyncService(AppServices services, BackupService backup)
     {
         _services = services;
+        _backup = backup;
         _ui = DispatcherQueue.GetForCurrentThread();
         var local = new SyncLocalData(services.Settings, services.Snippets, services.Actions, services.StartLayout);
         _engine = new SyncEngine(local, SyncPasswordStore.CreateDefault(AppPaths.SyncPasswordFile),
@@ -110,7 +114,7 @@ public sealed class SyncService : IDisposable
     /// Reads the folder, merges and writes this computer's file. Call on the UI thread.
     /// <paramref name="join"/>: the user agreed to combine this computer's data with the folder's.
     /// </summary>
-    public async Task SyncNowAsync(bool join = false)
+    public async Task SyncNowAsync(bool join = false, bool shareLocal = true)
     {
         await _running.WaitAsync();
         try
@@ -122,7 +126,7 @@ public sealed class SyncService : IDisposable
                 return;
             }
             var snapshot = await Task.Run(_engine.Read);
-            var report = _engine.Run(snapshot, join);
+            var report = _engine.Run(snapshot, join, shareLocal);
             bool wrote = await Task.Run(_engine.Publish);
             Watch(Folder);   // the first write creates the directory
             Show(report, Describe(report, wrote));
@@ -266,6 +270,86 @@ public sealed class SyncService : IDisposable
             _running.Release();
         }
         await SyncNowAsync();
+    }
+
+    // ------------------------------------------------------ where items exist
+
+    public SyncDevice ThisDevice => _engine.ThisDevice;
+
+    public IReadOnlyList<SyncDevice> OtherDevices => _engine.OtherDevices;
+
+    public SyncAvailability Availability(SyncKind kind, string uid) => _engine.Availability(kind, uid);
+
+    /// <summary>Applies the "Disponível em" of an item just saved. Returns why it could not, or null.</summary>
+    public string? SetAvailability(SyncKind kind, string uid, SyncAvailability availability)
+    {
+        var current = _engine.Availability(kind, uid);
+        if (current.OnlyHere == availability.OnlyHere && (current.Devices is null) == (availability.Devices is null)
+            && (current.Devices is null || current.Devices.Order().SequenceEqual(availability.Devices!.Order()))) return null;
+        try
+        {
+            _engine.SetAvailability(kind, uid, availability);
+            Schedule();
+            Changed?.Invoke();
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            AppLog.Warn($"Changing where an item exists failed: {ex.Message}");
+            return ex.Message;
+        }
+    }
+
+    public IReadOnlyList<SyncElsewhere> Elsewhere() => _engine.Elsewhere();
+
+    public Task BringHereAsync(SyncKind kind, string uid) => ActAsync(() => _engine.BringHere(kind, uid));
+
+    // --------------------------------------------------------------- profiles
+
+    public bool ShareProfile
+    {
+        get => _engine.ShareProfile;
+        set
+        {
+            _engine.ShareProfile = value;
+            Schedule();
+        }
+    }
+
+    public SyncProfile? ProfileOf(string deviceId) => _engine.ProfileOf(deviceId);
+
+    public IReadOnlyList<ProfileDifference> Differences(SyncProfile profile) => _engine.Differences(profile);
+
+    /// <summary>
+    /// Copies the chosen groups of another computer's settings here, once. What needs the program to act (the capture hotkeys)
+    /// goes through the same steps as the screen. Returns what could not be done.
+    /// </summary>
+    /// <exception cref="IOException">The safety copy could not be written; nothing was changed.</exception>
+    public IReadOnlyList<string> CopyProfile(SyncProfile profile, IReadOnlySet<string> groups)
+    {
+        SaveSafetyCopy(_backup);
+        var problems = new List<string>();
+        _services.ApplySettings(s => SyncProfiles.CopyInto(s, profile, groups));
+        if (groups.Contains(SyncProfiles.CaptureGroup) && _services.CaptureHost is { } capture)
+        {
+            void Hotkey(string setting, CaptureKind kind)
+            {
+                if (SyncProfiles.TryGet<string>(profile, setting, out var text) && HotkeySpec.TryParse(text, out var spec)
+                    && capture.ChangeHotkey(spec, kind) is { Success: false } refused) problems.Add(refused.Message);
+            }
+            var s = _services.Settings.Current;
+            if (SyncProfiles.TryGet<string>(profile, nameof(AppSettings.CaptureHotkey), out var main) && main != s.CaptureHotkey)
+                Hotkey(nameof(AppSettings.CaptureHotkey), CaptureKind.Normal);
+            if (SyncProfiles.TryGet<string>(profile, nameof(AppSettings.CaptureQuickHotkey), out var quick) && quick != s.CaptureQuickHotkey)
+                Hotkey(nameof(AppSettings.CaptureQuickHotkey), CaptureKind.Automatic);
+            if (SyncProfiles.TryGet<bool>(profile, nameof(AppSettings.CaptureEnabled), out var on) && on != capture.IsEnabled)
+            {
+                if (!on) capture.Disable();
+                else if (capture.Enable() is { Success: false } refused) problems.Add(refused.Message);
+            }
+        }
+        if (groups.Contains(SyncProfiles.StartMenuGroup) && _engine.CopyStartMenu(profile) is { } left) problems.Add(left);
+        return problems;
     }
 
     // ------------------------------------------------------------------ where
