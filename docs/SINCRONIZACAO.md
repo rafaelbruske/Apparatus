@@ -1,15 +1,17 @@
 # Sincronização
 
 Levar configurações, snippets, ações e menu Iniciar entre computadores. Começou na Fase 6 ([FASE6.md](FASE6.md)) como uma pasta
-com um arquivo importado à mão; desde 13/12/2026 é uma **mesclagem automática** pela pasta. Este documento acompanha a evolução.
+com um arquivo importado à mão; desde 13/12/2026 é uma **mesclagem automática**, por uma pasta ou direto pelo Google Drive. Este
+documento acompanha a evolução.
 
 ## O que o usuário vê
 
 Configurações → Backup e sincronização → **Sincronização entre computadores**.
 
-- **Pasta:** uma pasta que o Google Drive para computador, o OneDrive, o Dropbox ou similar já sincronize, a mesma em todos os
-  computadores. As alterações passam de um para o outro sozinhas. "Sincronizar agora" só adianta.
-- **Primeira vez:** se a pasta já tem dados de outro computador, nada é aplicado nem gravado até você confirmar **"Combinar"**.
+- **Onde:** o mesmo lugar em todos os computadores. **"Google Drive…"** (direto, ver abaixo) ou **"Escolher pasta…"**, uma pasta
+  que o OneDrive, o Dropbox, o Google Drive para computador ou similar já sincronize. Um de cada vez. As alterações passam de um
+  computador para o outro sozinhas; "Sincronizar agora" só adianta.
+- **Primeira vez:** se o lugar escolhido já tem dados de outro computador, nada é aplicado nem gravado até você confirmar **"Combinar"**.
   Snippets e ações dos dois lados são juntados; itens iguais (ou de mesmo nome) viram um só.
 - **Alterado nos dois:** o mesmo item mudado em dois computadores sem um ver o outro vira uma pergunta: "Manter o daqui",
   "Usar o de X" ou "Manter os dois". Até você escolher, cada um continua com a sua versão. A escolha vale para os dois.
@@ -18,9 +20,39 @@ Configurações → Backup e sincronização → **Sincronização entre computa
 - **Muitos itens sumiram** (ao menos 5 e mais da metade dos snippets ou das ações): a sincronização para e pergunta se é para
   "Apagar em todos" ou "Trazer de volta", para um banco perdido não apagar os outros.
 - **Criptografia (opcional, desligada por padrão):** a mesma senha em todos. Com ela ligada, arquivos sem criptografia na pasta
-  são ignorados. Esquecer a senha impede de abrir os arquivos da pasta; os dados de cada computador continuam intactos.
+  são ignorados. Esquecer a senha impede de abrir os arquivos da sincronização; os dados de cada computador continuam intactos.
 - **Cópias de segurança:** antes de uma alteração recebida mudar ou apagar algo, um backup é gravado em
   `%LocalAppData%\Apparatus\sync-backups` (os 10 últimos). Abra com "Importar backup…".
+
+## Google Drive direto
+
+O Apparatus guarda os arquivos na **pasta de dados do aplicativo** (`appDataFolder`): oculta na interface do Drive, sem acesso a
+nenhum outro arquivo seu. Não precisa do programa do Google instalado. O programa consulta o Drive a cada 2 minutos.
+
+"Conectar" abre o seu navegador; você entra no Google e permite o acesso. "Desligar" esquece o acesso **neste** computador e não
+apaga nada. Para retirar o acesso de todos, use a página de permissões da sua conta Google (o programa não revoga sozinho, porque
+isso desconectaria todos os computadores que usam a mesma credencial).
+
+### Criar a credencial (uma vez, pelo dono)
+
+O Google exige que o programa tenha uma identidade própria. Ela não vai no repositório: você a cria e escolhe o arquivo na tela.
+Os nomes dos menus do Google Cloud Console mudam com o tempo.
+
+1. Em [console.cloud.google.com](https://console.cloud.google.com/), crie um projeto.
+2. Em "APIs e serviços", ative a **Google Drive API**.
+3. Configure a tela de consentimento (Google Auth Platform): público **externo** e o escopo `.../auth/drive.appdata`.
+4. Em "Clientes"/"Credenciais", crie um **ID do cliente OAuth** do tipo **App para computador** e baixe o JSON na hora.
+5. **Publique o app** ("Em produção"). Em "Testing", o Google encerra o acesso a cada 7 dias. Esse escopo é classificado como não
+   sensível; pelo que a documentação diz, não exige verificação (não testado).
+6. No Apparatus: "Google Drive…" → "Escolher arquivo…" → o `client_secret_….json`. Nos outros computadores, use o mesmo arquivo.
+
+### Como é feito
+
+- OAuth de aplicativo para computador: navegador do sistema, resposta em `127.0.0.1` numa porta aleatória, **PKCE** (S256) e
+  `state`. Pede só o escopo `drive.appdata` e confere se foi concedido.
+- Guardado em `google.key` (pasta local), protegido pelo DPAPI: a identidade do aplicativo e o token de atualização. Nada disso
+  entra nas configurações, no backup, no que é sincronizado nem no log. Os endereços escritos no JSON escolhido são ignorados.
+- API REST v3 direta, sem SDK: listar, baixar (só o que mudou), criar e atualizar o próprio arquivo.
 
 ## Quem vinha do formato anterior
 
@@ -30,8 +62,8 @@ antigo, use "Importar backup…" nele (a tela lembra enquanto não houver outro 
 
 ## Como funciona
 
-Cada computador grava **só o próprio arquivo**, `ApparatusSync/<identificador>.apsync`, com tudo o que sabe (inclusive o que foi
-apagado), e lê os dos outros. Ninguém sobrescreve ninguém, e nenhuma decisão usa data ou relógio.
+Cada computador grava **só o próprio arquivo**, `<identificador>.apsync` (na pasta, dentro de `ApparatusSync/`), com tudo o que
+sabe (inclusive o que foi apagado), e lê os dos outros. Ninguém sobrescreve ninguém, e nenhuma decisão usa data ou relógio.
 
 - **Item:** cada snippet, cada ação, cada ajuste (propriedade de `AppSettings`) e o menu Iniciar inteiro. Assim, ajustes
   diferentes mudados em cada lado convivem; o menu Iniciar mudado nos dois é um conflito só.
@@ -70,31 +102,41 @@ Core    Sync/SyncModel.cs        itens, vetor de versões, conflitos, relatório
         Sync/SyncLocalData.cs    os dados deste computador como itens, e de volta (aprovação, gatilhos)
         Sync/SyncMerge.cs        as regras: o que mudou aqui, o que veio, conflitos e escolhas
         Sync/SyncState.cs        o que este computador lembra (sync-merge.json, local)
-        Sync/SyncEngine.cs       ler e gravar a pasta, criptografia, ordem das etapas
+        Sync/SyncStorage.cs      onde os arquivos ficam (interface) e a pasta
+        Sync/Google/*.cs         login, conta protegida e o armazenamento no Drive
+        Sync/SyncEngine.cs       ler e gravar, criptografia, ordem das etapas
         Backup/BackupCipher.cs   formato criptografado
         Backup/SyncPasswordStore.cs  a senha neste computador
-App     SyncService.cs           temporizadores, observador da pasta, cópias de segurança e avisos
+App     SyncService.cs           escolha do lugar, temporizadores, observador da pasta, cópias de segurança e avisos
         SettingsView.Backup.cs   o cartão e as janelas
 ```
 
-O programa sincroniza 8 s depois de abrir, 5 s depois de uma alteração, quando um arquivo da pasta muda e a cada 2 minutos.
+O programa sincroniza 8 s depois de abrir, 5 s depois de uma alteração, quando um arquivo da pasta muda (só no modo pasta) e a
+cada 2 minutos.
 
 ## Verificação (13/12/2026)
 
 - **Unitários** (`SyncEngineTests`, dois e três computadores simulados numa pasta temporária): combinar, alterações e exclusões,
   conflitos e as três escolhas, apagar contra alterar, ajustes, gatilho ocupado, aprovação, fixados com numeração diferente,
   sumiço em massa, item que não dá para aplicar, arquivo antigo recolocado ou danificado e a criptografia.
-- **Na tela, dois perfis isolados no mesmo computador, por automação de interface:** combinar, conflito de snippet ("Usar o de"),
-  aprovação de ação, a volta das alterações, nenhuma regravação ao reabrir; definir a senha num e digitá-la no outro.
-- **Não verificado:** dois computadores de verdade e uma pasta real do Drive/OneDrive/Dropbox (arquivos chegando aos poucos,
-  cópias "em conflito" do próprio provedor); os botões "Manter o daqui", "Manter os dois", "Trazer de volta" e "Apagar em todos"
-  na tela; escolher a pasta pela janela; os avisos na área de notificação; "Trocar" e "Desligar" a senha na tela;
-  `Apparatus.E2E.Start --sync` (exige fechar o Apparatus instalado).
+- **Google, contra um servidor simulado em memória** (`GoogleSyncTests`): o login completo pelo loopback com o PKCE conferido,
+  recusa e permissão não marcada, dois computadores trocando dados, nada reenviado sem novidade, paginação, token vencido e
+  revogado, sem rede, download que falha, arquivo apagado ou duplicado no Drive, criptografia e troca de conta.
+- **Na tela, perfis isolados, por automação de interface:** pela pasta, combinar, conflito de snippet ("Usar o de"), aprovação de
+  ação, a volta das alterações, nenhuma regravação ao reabrir e a senha definida num e digitada no outro. Do Google, os diálogos
+  de conexão, e uma conta inventada recusada pelo Google de verdade, que leva a "Reconectar" e a "Desligar".
+- **Não verificado:** **nenhuma conexão real com o Google Drive** (falta a credencial); o botão "Entrar com o Google", a espera e o
+  "Cancelar" dela na tela; escolher o arquivo de credenciais; dois computadores de verdade e uma pasta real do
+  Drive/OneDrive/Dropbox; os botões "Manter o daqui", "Manter os dois", "Trazer de volta" e "Apagar em todos" na tela; escolher a
+  pasta pela janela; os avisos na área de notificação; "Trocar" e "Desligar" a senha na tela; `Apparatus.E2E.Start --sync`
+  (exige fechar o Apparatus instalado).
 
 ## Limitações conhecidas
 
 - Se o programa de nuvem ainda não tiver baixado os arquivos quando a pasta for escolhida, ela parece vazia e a combinação
   acontece depois sem perguntar (com conflitos e cópia de segurança valendo do mesmo jeito).
+- Computadores em lugares diferentes (um pela pasta, outro direto pelo Drive) não se enxergam.
+- Cada usuário precisa de uma credencial do Google. Embutir uma no instalador oficial é uma decisão do dono, ainda não tomada.
 - O menu Iniciar é um item só; não há mesclagem fixado a fixado. Um fixado de uma ação que não está neste computador fica de
   fora, e mexer no menu aqui publica o menu sem ele.
 - O conflito de um ajuste mostra o nome interno dele.
@@ -102,6 +144,6 @@ O programa sincroniza 8 s depois de abrir, 5 s depois de uma alteração, quando
 
 ## O que falta
 
-1. Testar com computadores e nuvem de verdade.
-2. **Google Drive** direto (OAuth no navegador com PKCE, pasta própria do aplicativo), sem depender do programa do Google.
-3. **WebDAV ou OneDrive.**
+1. Criar a credencial e testar com o Google Drive de verdade, em dois computadores.
+2. Testar a pasta com computadores e nuvem de verdade.
+3. **WebDAV ou OneDrive** direto, se fizer falta (a interface `ISyncStorage` já separa o motor do lugar).

@@ -122,6 +122,8 @@ public enum SyncOutcome
     /// <summary>The folder has data of other computers and the user has not agreed to combine it with this one's.</summary>
     NeedsJoin,
     NeedsPassword,
+    /// <summary>The cloud service no longer accepts this computer: the user has to connect again.</summary>
+    NeedsSignIn,
     /// <summary>Many items vanished from this computer at once: deleting them everywhere takes a confirmation.</summary>
     MassDeletion,
     Failed,

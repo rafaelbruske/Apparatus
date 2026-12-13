@@ -37,6 +37,7 @@ Apparatus keeps a few promises (see [CONTRIBUTING.md](CONTRIBUTING.md#principles
 a security problem, for example:
 
 - the AI key leaves its DPAPI-encrypted store, or shows up in settings, backups, sync folders or logs;
+- the Google sync token leaves its DPAPI-encrypted store, or shows up in settings, backups, synced files or logs;
 - something proposed by the AI assistant runs without the user clicking it, or an action or macro runs a command that is
   outside the closed lists the code validates;
 - data leaves the PC without the user having turned the feature on;

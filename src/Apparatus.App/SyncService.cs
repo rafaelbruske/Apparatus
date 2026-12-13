@@ -1,14 +1,18 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Security.Cryptography;
 using Apparatus.Core;
 using Apparatus.Core.Backup;
 using Apparatus.Core.Sync;
+using Apparatus.Core.Sync.Google;
 using Microsoft.UI.Dispatching;
 
 namespace Apparatus.App;
 
 /// <summary>
-/// Sync between computers through the sync folder (carried by Google Drive, OneDrive, Dropbox or similar). The rules of the
-/// merge are <see cref="SyncEngine"/>'s; here are the timers, the folder watcher, the safety copies and the notices.
+/// Sync between computers, through a folder (carried by Google Drive, OneDrive, Dropbox or similar) or straight through the
+/// user's Google Drive. The rules of the merge are <see cref="SyncEngine"/>'s; here are the choice of storage, the timers, the
+/// folder watcher, the safety copies and the notices.
 /// Files are read and written off the UI thread; the local data changes on it, where its listeners expect to be.
 /// </summary>
 public sealed class SyncService : IDisposable
@@ -28,6 +32,11 @@ public sealed class SyncService : IDisposable
     private FileSystemWatcher? _watcher;
     private string? _watched;
     private string _notified = "";
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(60) };
+    private readonly GoogleAccountStore _accounts = GoogleAccountStore.CreateDefault(AppPaths.GoogleAccountFile);
+    private readonly object _storageGate = new();
+    private GoogleAccount? _account;
+    private GoogleDriveStorage? _drive;
 
     public SyncService(AppServices services, BackupService backup)
     {
@@ -35,7 +44,8 @@ public sealed class SyncService : IDisposable
         _ui = DispatcherQueue.GetForCurrentThread();
         var local = new SyncLocalData(services.Settings, services.Snippets, services.Actions, services.StartLayout);
         _engine = new SyncEngine(local, SyncPasswordStore.CreateDefault(AppPaths.SyncPasswordFile),
-            () => services.Settings.Current.SyncFolder, AppPaths.SyncStateFile, () => SaveSafetyCopy(backup));
+            Storage, AppPaths.SyncStateFile, () => SaveSafetyCopy(backup));
+        _account = _accounts.Get();
         _timer = new Timer(_ => _ui.TryEnqueue(() => _ = SyncNowAsync()), null, Timeout.Infinite, Timeout.Infinite);
     }
 
@@ -50,7 +60,31 @@ public sealed class SyncService : IDisposable
 
     public string? Folder => _services.Settings.Current.SyncFolder is { Length: > 0 } f ? f : null;
 
+    /// <summary>Sync goes straight to the Google Drive (a chosen folder takes precedence).</summary>
+    public bool UsesGoogle => Folder is null && _account is { IsConnected: true };
+
+    public bool IsActive => Folder is not null || UsesGoogle;
+
+    /// <summary>The connected account's address, when Google told it.</summary>
+    public string GoogleEmail => _account?.Email ?? "";
+
+    /// <summary>The application's identity kept from an earlier connection, if any.</summary>
+    public GoogleClient? SavedGoogleClient => _account is { ClientId.Length: > 0 } a ? a.Client : null;
+
+    /// <summary>"O Google Drive" or "A pasta", for the messages.</summary>
+    public string Place => UsesGoogle ? "O Google Drive" : "A pasta";
+
     public bool EncryptionEnabled => _engine.EncryptionEnabled;
+
+    private ISyncStorage? Storage()
+    {
+        if (Folder is { } folder) return new FolderSyncStorage(folder);
+        lock (_storageGate)
+        {
+            if (_account is not { IsConnected: true } account) return null;
+            return _drive ??= new GoogleDriveStorage(_http, account);
+        }
+    }
 
     public void Start()
     {
@@ -66,7 +100,7 @@ public sealed class SyncService : IDisposable
 
     private void Schedule(TimeSpan delay)
     {
-        if (Folder is null) return;
+        if (!IsActive) return;
         _timer.Change(delay, Timeout.InfiniteTimeSpan);
     }
 
@@ -82,7 +116,7 @@ public sealed class SyncService : IDisposable
         try
         {
             Watch(Folder);
-            if (Folder is null)
+            if (!IsActive)
             {
                 Show(new SyncReport(SyncOutcome.Off), "");
                 return;
@@ -92,6 +126,11 @@ public sealed class SyncService : IDisposable
             bool wrote = await Task.Run(_engine.Publish);
             Watch(Folder);   // the first write creates the directory
             Show(report, Describe(report, wrote));
+        }
+        catch (GoogleSignInException ex)
+        {
+            AppLog.Warn($"Sync needs a new sign-in: {ex.Message}");
+            Show(new SyncReport(SyncOutcome.NeedsSignIn), ex.Message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CryptographicException)
         {
@@ -113,8 +152,9 @@ public sealed class SyncService : IDisposable
     /// <summary>Empty when there is nothing new to say (the previous line stays).</summary>
     private string Describe(SyncReport report, bool wrote) => report.Outcome switch
     {
-        SyncOutcome.NeedsJoin => $"A pasta tem dados de {string.Join(", ", report.Devices)}. Combine para começar.",
-        SyncOutcome.NeedsPassword => "Parada: falta a senha da pasta de sincronização neste computador.",
+        SyncOutcome.NeedsJoin => $"{Place} tem dados de {string.Join(", ", report.Devices)}. Combine para começar.",
+        SyncOutcome.NeedsPassword => "Parada: falta a senha da sincronização neste computador.",
+        SyncOutcome.Failed => "Ainda não foi possível ler os arquivos dos outros computadores. Tentando de novo.",
         SyncOutcome.MassDeletion => $"Parada: {report.Vanished} itens sumiram deste computador. Diga o que fazer.",
         SyncOutcome.Synced when report.Received > 0 => $"Sincronizado às {DateTime.Now:HH:mm:ss}: {report.Received} item(ns) atualizado(s) aqui.",
         SyncOutcome.Synced when wrote || Status.Length == 0 || Report.Outcome != SyncOutcome.Synced =>
@@ -138,7 +178,8 @@ public sealed class SyncService : IDisposable
     private void Notify(SyncReport report)
     {
         (string Key, string Title, string Text)? notice =
-            report.Outcome == SyncOutcome.NeedsJoin ? ("join", "Sincronização", "A pasta tem dados de outro computador. Clique para combinar.")
+            report.Outcome == SyncOutcome.NeedsJoin ? ("join", "Sincronização", $"{Place} tem dados de outro computador. Clique para combinar.")
+            : report.Outcome == SyncOutcome.NeedsSignIn ? ("signin", "Sincronização parada", "É preciso conectar ao Google Drive de novo. Clique para ver.")
             : report.Outcome == SyncOutcome.NeedsPassword ? ("password", "A sincronização precisa da senha", "Clique para digitá-la.")
             : report.Outcome == SyncOutcome.MassDeletion ? ("vanished", "Sincronização parada", "Muitos itens sumiram deste computador. Clique para ver.")
             : report.Conflicts.Count > 0 ? ($"conflict:{string.Join(";", report.Conflicts.Select(c => c.Id))}",
@@ -227,6 +268,72 @@ public sealed class SyncService : IDisposable
         await SyncNowAsync();
     }
 
+    // ------------------------------------------------------------------ where
+
+    public void UseFolder(string folder)
+    {
+        DisconnectGoogle();
+        _services.ApplySettings(s => s.SyncFolder = folder);
+    }
+
+    /// <summary>Stops syncing. Nothing is deleted, neither here nor there.</summary>
+    public void TurnOff()
+    {
+        DisconnectGoogle();
+        _services.ApplySettings(s => s.SyncFolder = "");
+        Show(new SyncReport(SyncOutcome.Off), "");
+    }
+
+    /// <summary>Opens the browser for the user to allow the access. Nothing is saved until <see cref="UseGoogle"/>.</summary>
+    public async Task<GoogleAccount> SignInGoogleAsync(GoogleClient client, CancellationToken cancel)
+    {
+        var account = await new GoogleAuth(_http).SignInAsync(client, OpenBrowser, cancel);
+        string email = await Task.Run(() => new GoogleDriveStorage(_http, account).ReadEmail(), cancel);
+        return account with { Email = email };
+    }
+
+    /// <summary>Whether another computer has already left something in that account.</summary>
+    public Task<bool> GoogleHasDataAsync(GoogleAccount account) => Task.Run(() => new GoogleDriveStorage(_http, account).List().Count > 0);
+
+    public void UseGoogle(GoogleAccount account)
+    {
+        _services.ApplySettings(s => s.SyncFolder = "");
+        _accounts.Set(account);
+        lock (_storageGate)
+        {
+            _account = account;
+            _drive = null;
+        }
+        Schedule();
+    }
+
+    /// <summary>
+    /// Forgets the tokens here. They are not revoked at Google on purpose: that would disconnect every computer using the same
+    /// application.
+    /// </summary>
+    private void DisconnectGoogle()
+    {
+        if (_account is not { IsConnected: true }) return;
+        _accounts.Disconnect();
+        lock (_storageGate)
+        {
+            _account = _accounts.Get();
+            _drive = null;
+        }
+    }
+
+    private static void OpenBrowser(Uri address)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(address.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            throw new IOException("Não foi possível abrir o navegador.", ex);
+        }
+    }
+
     // -------------------------------------------------------------- encryption
 
     /// <summary>May take a moment (deriving a key is slow on purpose): call off the UI thread, then <see cref="SyncNowAsync"/>.</summary>
@@ -239,5 +346,6 @@ public sealed class SyncService : IDisposable
         _timer.Dispose();
         _periodicTimer?.Dispose();
         _watcher?.Dispose();
+        _http.Dispose();
     }
 }
