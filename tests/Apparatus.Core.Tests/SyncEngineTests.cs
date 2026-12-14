@@ -680,6 +680,128 @@ public sealed class SyncEngineTests : IDisposable
         Assert.True(b.Action("mudo").Enabled);
     }
 
+    private static void Switch(Pc pc, string name, bool on) => pc.Machine.Actions.SetEnabled(pc.Action(name).Id, on);
+
+    [Fact]
+    public void AnActionThatArrivedSwitchedOff_AsksWhenItIsSwitchedOnElsewhere()
+    {
+        var (a, b) = Pair();
+        a.AddAction("abrir site");
+        Switch(a, "abrir site", false);
+        a.Sync();
+        Assert.Empty(b.Sync().Approvals);
+
+        Switch(a, "abrir site", true);
+        a.Sync();
+        var report = b.Sync();
+
+        Assert.False(b.Action("abrir site").Enabled);
+        Assert.Single(report.Approvals);
+    }
+
+    [Fact]
+    public void AnActionWaitingForApproval_SwitchedOffAndOnAtItsOrigin_StillAsks()
+    {
+        var (a, b) = Pair();
+        a.AddAction("abrir site");
+        a.Sync();
+        Assert.Single(b.Sync().Approvals);
+        a.Sync();
+
+        Switch(a, "abrir site", false);
+        a.Sync();
+        b.Sync();
+        Switch(a, "abrir site", true);
+        a.Sync();
+        var report = b.Sync();
+
+        Assert.False(b.Action("abrir site").Enabled);
+        Assert.Single(report.Approvals);
+    }
+
+    [Fact]
+    public void EditingAnActionThatIsWaiting_DoesNotApproveIt()
+    {
+        var (a, b) = Pair();
+        a.AddAction("abrir site");
+        a.Sync();
+        b.Sync();
+
+        var edited = b.Action("abrir site").Clone();
+        edited.Steps[0] = ActionStep.Create(StepKind.OpenUrl, ("url", "https://outro.example"));
+        b.Machine.Actions.Save(edited);
+        b.Sync();
+        a.Sync();
+
+        Switch(a, "abrir site", false);
+        a.Sync();
+        b.Sync();
+        Switch(a, "abrir site", true);
+        a.Sync();
+        b.Sync();
+
+        Assert.False(b.Action("abrir site").Enabled);
+    }
+
+    [Fact]
+    public void AnApprovedAction_SwitchedOffAndOnElsewhere_DoesNotAskAgain()
+    {
+        var (a, b) = Pair();
+        a.AddAction("abrir site");
+        a.Sync();
+        b.Engine.Approve(b.Sync().Approvals[0].Uid);
+        b.Engine.Publish();
+        a.Sync();
+
+        Switch(a, "abrir site", false);
+        a.Sync();
+        b.Sync();
+        Assert.False(b.Action("abrir site").Enabled);
+        Switch(a, "abrir site", true);
+        a.Sync();
+
+        Assert.Empty(b.Sync().Approvals);
+        Assert.True(b.Action("abrir site").Enabled);
+    }
+
+    [Fact]
+    public void AnActionWrittenHereSwitchedOff_NeedsNoApprovalWhenSwitchedOnElsewhere()
+    {
+        var (a, b) = Pair();
+        a.AddAction("abrir site");
+        Switch(a, "abrir site", false);
+        a.Sync();
+        b.Sync();
+
+        Switch(b, "abrir site", true);
+        b.Sync();
+        var report = a.Sync();
+
+        Assert.Empty(report.Approvals);
+        Assert.True(a.Action("abrir site").Enabled);
+    }
+
+    [Fact]
+    public void BringingBackVanishedActions_SwitchesOnOnlyWhatWasAcceptedHere()
+    {
+        var (a, b) = Pair(pc => { for (int i = 0; i < 6; i++) pc.AddAction($"a{i}"); });
+        b.Engine.Approve(b.Sync().Approvals.Single(x => x.Name == "a0").Uid);
+        b.Sync();
+
+        foreach (var x in b.Machine.Actions.All.ToList()) b.Machine.Actions.Delete(x.Id);
+        Assert.Equal(SyncOutcome.MassDeletion, b.Sync().Outcome);
+        b.Engine.RestoreVanished();
+
+        Assert.Equal(new[] { "a0" }, b.Machine.Actions.All.Where(x => x.Enabled).Select(x => x.Name));
+        Assert.Equal(5, b.Sync().Approvals.Count);
+
+        // Where they were written there is nothing to ask.
+        foreach (var x in a.Machine.Actions.All.ToList()) a.Machine.Actions.Delete(x.Id);
+        a.Sync();
+        a.Engine.RestoreVanished();
+        Assert.Equal(6, a.Machine.Actions.All.Count(x => x.Enabled));
+    }
+
     [Fact]
     public void PinnedActions_RunTheRightOne_OnTheOtherComputer()
     {

@@ -78,10 +78,14 @@ internal sealed class SyncMerge
         if (!_state.Records.TryGetValue((kind, uid), out var record))
         {
             record = new SyncRecord { Kind = kind, Uid = uid, Payload = payload, Applied = payload };
+            Accept(record, payload, written: true);
             Bump(record);
             _state.Records[(kind, uid)] = record;
             return true;
         }
+        // Editing an action that is waiting does not approve it: only switching it on does.
+        Accept(record, payload, written: !record.Held.ContainsKey("enabled")
+            && (record.Applied is null || !SyncLocalData.SameSteps(record.Applied, payload)));
         if (record.OnlyHere)
         {
             record.Payload = record.Applied = payload;
@@ -107,6 +111,12 @@ internal sealed class SyncMerge
         if (record.Held.Count == 0) record.Note = null;
         Bump(record);
         return true;
+    }
+
+    /// <summary>Remembers the steps of an action the user of this computer accepted (see <see cref="SyncRecord.Approved"/>).</summary>
+    private static void Accept(SyncRecord record, string local, bool written)
+    {
+        if (record.Kind == SyncKind.Action && (written || SyncLocalData.IsSwitchedOn(local))) record.Approved = SyncLocalData.StepsKey(local);
     }
 
     // ------------------------------------------------------- where it exists
@@ -341,8 +351,7 @@ internal sealed class SyncMerge
 
     /// <summary>Puts the received changes into the local data. Returns how many items changed here.</summary>
     /// <param name="retry">Try again what did not fit here before (a trigger or hotkey that was taken).</param>
-    /// <param name="trusted">Items being restored from this computer's own memory: no approval to ask.</param>
-    public int ApplyPending(bool retry, ISet<string>? trusted = null)
+    public int ApplyPending(bool retry)
     {
         var due = _state.Records.Values
             .Where(r => r.Pending || (retry && r.Applied is not null && (r.Held.ContainsKey("trigger") || r.Held.ContainsKey("hotkey"))))
@@ -354,14 +363,7 @@ internal sealed class SyncMerge
         foreach (var record in due.Where(r => Wanted(r) && r.Kind == SyncKind.Snippet).ToList())
             changed += Apply(record, () => Take(record, _local.ApplySnippet(record.Uid, record.Payload!)));
         foreach (var record in due.Where(r => Wanted(r) && r.Kind == SyncKind.Action).ToList())
-        {
-            bool own = trusted?.Contains(record.Uid) == true;
-            changed += Apply(record, () =>
-            {
-                if (own) _local.ApplyTrustedAction(record.Uid, record.Payload!);
-                else Take(record, _local.ApplyAction(record.Uid, record.Payload!, record.Held.ContainsKey("enabled")));
-            });
-        }
+            changed += Apply(record, () => Take(record, _local.ApplyAction(record.Uid, record.Payload!, record.Approved)));
         return changed;
     }
 

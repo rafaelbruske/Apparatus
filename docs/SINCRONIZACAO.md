@@ -43,7 +43,9 @@ menu Iniciar ligado, extensões ligadas e o assistente ligado (e o endereço del
 - **Alterado nos dois:** o mesmo item mudado em dois computadores sem um ver o outro vira uma pergunta: "Manter o daqui",
   "Usar o de X" ou "Manter os dois". Até você escolher, cada um continua com a sua versão. A escolha vale para os dois.
 - **Ações recebidas** que abrem, executam ou digitam algo chegam **desligadas** até "Aprovar neste computador". A aprovação é de
-  cada computador; se o que a ação faz mudar, ela volta a pedir.
+  cada computador e vale para os passos que foram aprovados: se o que a ação faz mudar, ela volta a pedir. Cada computador guarda
+  (só localmente) os passos que aceitou: os de uma ação ligada nele e os escritos nele. Desligar e religar a ação em outro
+  computador, ou editá-la aqui enquanto espera, não conta como aprovação.
 - **Muitos itens sumiram** (ao menos 5 e mais da metade dos snippets ou das ações): a sincronização para e pergunta se é para
   "Apagar em todos" ou "Trazer de volta", para um banco perdido não apagar os outros.
 - **Criptografia (opcional, desligada por padrão):** a mesma senha em todos. Com ela ligada, arquivos sem criptografia na pasta

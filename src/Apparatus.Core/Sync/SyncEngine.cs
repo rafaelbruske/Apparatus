@@ -219,10 +219,10 @@ public sealed class SyncEngine
             : null;
     }
 
-    private int Apply(bool retry, ISet<string>? trusted = null)
+    private int Apply(bool retry)
     {
         if (_merge.WouldChangeSomething) _beforeChange?.Invoke();
-        int received = _merge.ApplyPending(retry, trusted);
+        int received = _merge.ApplyPending(retry);
         _state.Save(_stateFile);
         return received;
     }
@@ -418,7 +418,7 @@ public sealed class SyncEngine
                 record.Applied = null;
                 record.Pending = true;
             }
-            Apply(retry: false, vanished.Select(r => r.Uid).ToHashSet());
+            Apply(retry: false);
         }
     }
 
