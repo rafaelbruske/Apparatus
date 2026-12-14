@@ -113,6 +113,12 @@ public sealed class SyncRecord : SyncEntry
     /// <summary>Why the item is not here as published, for the user.</summary>
     public string? Note { get; set; }
 
+    /// <summary>
+    /// Actions only: which steps the user of this computer accepted, by having them switched on here or writing them here.
+    /// A received action switched on with other steps waits for approval. Never published.
+    /// </summary>
+    public string? Approved { get; set; }
+
     /// <summary>A received change still to be applied to the local data.</summary>
     public bool Pending { get; set; }
 

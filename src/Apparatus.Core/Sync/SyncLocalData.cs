@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
@@ -120,6 +122,17 @@ public sealed class SyncLocalData
     private static string Payload(ActionDefinition a) =>
         Canonical(new ActionData(a.Name, a.Category, a.Hotkey, a.Scope, a.ScopeApps.ToList(), a.Enabled, a.OnError, a.Steps));
 
+    // ------------------------------------------------------------ what an action does
+
+    /// <summary>Stands for what an action does: two with the same key run the same steps.</summary>
+    private static string StepsKey(List<ActionStep> steps) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Canonical(steps))));
+
+    internal static string StepsKey(string actionPayload) => StepsKey(Read<ActionData>(actionPayload).Steps ?? new());
+
+    internal static bool SameSteps(string actionPayload, string other) => StepsKey(actionPayload) == StepsKey(other);
+
+    internal static bool IsSwitchedOn(string actionPayload) => Read<ActionData>(actionPayload).Enabled;
+
     private string StartMenu(IReadOnlySet<string> privateActions)
     {
         var layout = _start.Snapshot();
@@ -178,15 +191,13 @@ public sealed class SyncLocalData
     }
 
     /// <summary>
-    /// Creates or updates an action. One that can open, run or type something arrives switched off until approved here, and so
-    /// does a change to what it does.
+    /// Creates or updates an action. One that can open, run or type something is only switched on if its steps were accepted on
+    /// this computer (<paramref name="approved"/>); otherwise it stays off until the user approves it here.
     /// </summary>
-    internal ApplyResult ApplyAction(string uid, string payload, bool awaitingApproval)
+    internal ApplyResult ApplyAction(string uid, string payload, string? approved)
     {
         var data = Read<ActionData>(payload);
-        var existing = _actions.All.FirstOrDefault(a => a.Uid == uid);
-        var action = existing?.Clone() ?? new ActionDefinition();
-        string? stepsBefore = existing is null ? null : Canonical(existing.Steps);
+        var action = _actions.All.FirstOrDefault(a => a.Uid == uid)?.Clone() ?? new ActionDefinition();
 
         action.Uid = uid;
         action.Name = data.Name;
@@ -201,7 +212,7 @@ public sealed class SyncLocalData
         var held = new Dictionary<string, string>();
         var notes = new List<string>();
         bool risky = action.Steps.Any(s => !HarmlessSteps.Contains(s.Kind));
-        if (action.Enabled && risky && (awaitingApproval || stepsBefore != Canonical(action.Steps)))
+        if (action.Enabled && risky && StepsKey(action.Steps) != approved)
         {
             action.Enabled = false;
             held["enabled"] = "false";
@@ -214,13 +225,6 @@ public sealed class SyncLocalData
         }
         _actions.Save(action);
         return new ApplyResult(held, notes.Count == 0 ? null : string.Join(' ', notes));
-    }
-
-    /// <summary>Puts back an action as this computer itself remembers it: nothing to approve.</summary>
-    internal void ApplyTrustedAction(string uid, string payload)
-    {
-        ApplyAction(uid, payload, awaitingApproval: false);
-        if (Read<ActionData>(payload).Enabled && Action(uid) is { } action) Enable(action.Id);
     }
 
     /// <summary>Replaces the Start menu. Pins of actions this computer does not have are left out; returns which, or null.</summary>
