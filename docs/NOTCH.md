@@ -12,8 +12,11 @@ Painel que desce do centro da borda de cima da tela quando o mouse para ali, com
 3. **Não abre** com o botão do mouse apertado (arrastar uma janela, clicar numa aba do navegador no topo), nem enquanto um jogo, um vídeo em
    tela cheia ou uma apresentação ocupa a tela. Um clique na faixa do topo faz o notch esperar o ponteiro sair da faixa antes de abrir de novo.
 4. Clicar num cartão **não tira o foco** do programa em uso: o painel nunca é ativado.
-5. O painel tem **páginas** (pontinhos no canto de baixo à direita; roda do mouse ou clique nos pontinhos) e um **lápis** no canto de baixo à
-   esquerda, que abre Configurações → Notch.
+5. O painel tem **páginas**, indicadas por **pontinhos empilhados na lateral esquerda**; a roda do mouse (para baixo avança) ou o clique nos
+   pontinhos troca de página, com a página nova subindo de baixo (e descendo de cima ao voltar). No canto de baixo à esquerda fica o **lápis** e no
+   canto de baixo à direita a **engrenagem**; os dois abrem Configurações → Notch (o lápis será o modo de edição dentro do painel, quando existir).
+6. **Dicas:** ao passar o mouse sobre um botão ou cartão, o nome (em negrito) e uma frase sobre o que ele faz aparecem na **faixa central de baixo**
+   do painel, em vez de uma dica flutuante. Por isso os cartões pequenos (busca, captura) mostram só o ícone.
 
 ### Cartões
 
@@ -28,7 +31,7 @@ Grade de 8 colunas por até 3 linhas por página, até 5 páginas. Cada tipo ace
 | Data | Dia, mês e dia da semana. |
 | Contador | + e −; clicar no número zera. O valor vale só enquanto o Apparatus roda. |
 | Espaço em disco | Livre e total de uma unidade. |
-| Busca, Captura de tela, Configurações | Atalhos para o lançador, a captura e as configurações. |
+| Busca, Captura de tela, Configurações | Atalhos para o lançador, a captura e as configurações (o cartão "Configurações" não vem mais no padrão: a engrenagem do canto o substitui). |
 | Uma das suas ações | Roda uma ação salva (guardada pelo identificador da ação, o mesmo em todos os computadores). |
 
 ### Configurações → Notch

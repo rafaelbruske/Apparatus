@@ -10,7 +10,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Animation;
 using Windows.Graphics;
+using Windows.UI;
 using WinRT.Interop;
 
 namespace Apparatus.App;
@@ -30,7 +32,13 @@ public sealed class NotchWindow : Window
     // A transparent background is what lets the empty parts of the panel receive the mouse wheel.
     private readonly Grid _root = new() { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent) };
     private readonly Grid _pageHost = new();
-    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, Spacing = 8, VerticalAlignment = VerticalAlignment.Center };
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Vertical, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+    private Storyboard? _pageSlide;
+    private readonly TextBlock _hint = new()
+    {
+        FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        MaxWidth = 560, Margin = new Thickness(0, 0, 0, 4), IsHitTestVisible = false,
+    };
     private readonly DispatcherQueueTimer _animation, _live;
     private readonly List<List<NotchCardView>> _views = new();
     private readonly List<Grid> _pages = new();
@@ -127,50 +135,134 @@ public sealed class NotchWindow : Window
         _pageHost.HorizontalAlignment = HorizontalAlignment.Center;
         _pageHost.VerticalAlignment = VerticalAlignment.Top;
         _root.Children.Add(_pageHost);
-        _root.Children.Add(BuildFooter(pages.Count));
-        ShowPage(Math.Min(_page, pages.Count - 1));
+        var footer = BuildFooter(pages.Count);
+        _root.Children.Add(_dots);
+        _root.Children.Add(footer);
+        _pageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip, _rows * CellDip + (_rows - 1) * GapDip) };
+        _pageSlide?.Stop();
+        ShowPage(Math.Min(_page, pages.Count - 1), animate: false);
     }
 
     private Grid BuildFooter(int pageCount)
     {
-        var edit = new Button
-        {
-            Content = new FontIcon { Glyph = "", FontSize = 13 },
-            Width = 30, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14),
-            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
-            IsTabStop = false, AllowFocusOnInteraction = false, Margin = new Thickness(PadDip - 6, 0, 0, 4),
-            VerticalAlignment = VerticalAlignment.Center,
-        };
-        ToolTipService.SetToolTip(edit, "Editar o notch");
+        var edit = FooterButton("\uE70F", "Editar o notch", "Abre as configurações do notch, onde ficam as páginas e os cartões.");
+        edit.Margin = new Thickness(PadDip - 6, 0, 0, 4);
+        edit.HorizontalAlignment = HorizontalAlignment.Left;
         edit.Click += (_, _) => _owner.OpenSettings();
 
+        var gear = FooterButton("\uE713", "Configurações do notch", "Abre as configurações do Apparatus já no grupo Notch.");
+        gear.Margin = new Thickness(0, 0, PadDip - 6, 4);
+        gear.HorizontalAlignment = HorizontalAlignment.Right;
+        gear.Click += (_, _) => _owner.OpenSettings();
+
+        // The page dots are stacked down the left edge, beside the cards, because the pages slide up and down.
         _dots.Children.Clear();
-        _dots.Margin = new Thickness(0, 0, PadDip + 4, 4);
-        _dots.HorizontalAlignment = HorizontalAlignment.Right;
+        _dots.Margin = new Thickness(1, PadDip, 0, 0);
         for (int i = 0; i < pageCount && pageCount > 1; i++)
         {
             int index = i;
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.White), Opacity = 0.3 };
             var hit = new Border { Child = dot, Padding = new Thickness(3), Background = new SolidColorBrush(Colors.Transparent) };
             hit.Tapped += (_, _) => ShowPage(index);
+            hit.PointerEntered += (_, _) => ShowHint($"Página {index + 1}", $"Vai para a página {index + 1} de {pageCount}. A roda do mouse também troca de página.");
+            hit.PointerExited += (_, _) => ShowHint(null, null);
             _dots.Children.Add(hit);
         }
 
+        // The hint sits between the two buttons, in the middle of the bottom strip.
+        _hint.Inlines.Clear();
         var footer = new Grid();
         footer.Children.Add(edit);
-        footer.Children.Add(_dots);
+        footer.Children.Add(gear);
+        footer.Children.Add(_hint);
         Grid.SetRow(footer, 1);
         return footer;
     }
 
-    private void ShowPage(int index)
+    private Button FooterButton(string glyph, string title, string summary)
+    {
+        var b = new Button
+        {
+            Content = new FontIcon { Glyph = glyph, FontSize = 13 },
+            Width = 30, Height = 28, Padding = new Thickness(0), CornerRadius = new CornerRadius(14),
+            Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
+            IsTabStop = false, AllowFocusOnInteraction = false, VerticalAlignment = VerticalAlignment.Center,
+        };
+        b.PointerEntered += (_, _) => ShowHint(title, summary);
+        b.PointerExited += (_, _) => ShowHint(null, null);
+        return b;
+    }
+
+    /// <summary>The name of what the pointer is over, in bold, and what it does; empty when the pointer is over nothing with a hint.</summary>
+    public void ShowHint(string? title, string? summary)
+    {
+        _hint.Inlines.Clear();
+        if (string.IsNullOrEmpty(title)) return;
+        _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        if (!string.IsNullOrEmpty(summary)) _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + summary, Foreground = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)) });
+    }
+
+    private void ShowPage(int index, bool animate = true)
     {
         if (_pages.Count == 0) return;
+        int old = _page;
         _page = Math.Clamp(index, 0, _pages.Count - 1);
-        for (int i = 0; i < _pages.Count; i++) _pages[i].Visibility = i == _page ? Visibility.Visible : Visibility.Collapsed;
         for (int i = 0; i < _dots.Children.Count; i++)
             ((Microsoft.UI.Xaml.Shapes.Ellipse)((Border)_dots.Children[i]).Child).Opacity = i == _page ? 0.95 : 0.3;
+
+        // A change in the middle of another one: the earlier slide ends where it is, then this one starts from the settled state.
+        _pageSlide?.Stop();
+        foreach (var page in _pages) page.RenderTransform = null;
+
+        if (!animate || old == _page || old >= _pages.Count || !IsShown)
+        {
+            for (int i = 0; i < _pages.Count; i++) _pages[i].Visibility = i == _page ? Visibility.Visible : Visibility.Collapsed;
+        }
+        else
+        {
+            SlidePages(_pages[old], _pages[_page], forward: _page > old);
+        }
         _ = RefreshSlowAsync();
+    }
+
+    /// <summary>The next page comes up from below and the old one leaves upward; going back is the other way round.</summary>
+    private void SlidePages(Grid from, Grid to, bool forward)
+    {
+        double distance = _rows * CellDip + (_rows - 1) * GapDip + GapDip;
+        var outgoing = new TranslateTransform();
+        var incoming = new TranslateTransform { Y = forward ? distance : -distance };
+        from.RenderTransform = outgoing;
+        to.RenderTransform = incoming;
+        from.Visibility = Visibility.Visible;
+        to.Visibility = Visibility.Visible;
+        foreach (var page in _pages) if (page != from && page != to) page.Visibility = Visibility.Collapsed;
+
+        var storyboard = new Storyboard();
+        Animate(storyboard, outgoing, forward ? -distance : distance);
+        Animate(storyboard, incoming, 0);
+        storyboard.Completed += (_, _) =>
+        {
+            if (!ReferenceEquals(_pageSlide, storyboard)) return;   // replaced by a newer change
+            from.Visibility = Visibility.Collapsed;
+            from.RenderTransform = null;
+            to.RenderTransform = null;
+        };
+        _pageSlide = storyboard;
+        storyboard.Begin();
+    }
+
+    private static void Animate(Storyboard storyboard, TranslateTransform target, double to)
+    {
+        var animation = new DoubleAnimation
+        {
+            To = to,
+            Duration = new Duration(TimeSpan.FromMilliseconds(240)),
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+            EnableDependentAnimation = true,
+        };
+        Storyboard.SetTarget(animation, target);
+        Storyboard.SetTargetProperty(animation, "Y");
+        storyboard.Children.Add(animation);
     }
 
     // ------------------------------------------------------------------------ showing and hiding
@@ -220,6 +312,7 @@ public sealed class NotchWindow : Window
         _animation.Stop();
         _live.Stop();
         _hiding = false;
+        ShowHint(null, null);
         if (IsShown) AppWindow.Hide();
         IsShown = false;
     }

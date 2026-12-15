@@ -102,7 +102,7 @@ public class NotchLayoutTests
         Assert.Equal(new NotchPlacement(6, 0, 1, 1), byKind[NotchCatalog.Launcher]);
         Assert.Equal(new NotchPlacement(7, 0, 1, 1), byKind[NotchCatalog.Date]);
         Assert.Equal(new NotchPlacement(6, 1, 1, 1), byKind[NotchCatalog.Capture]);
-        Assert.Equal(new NotchPlacement(7, 1, 1, 1), byKind[NotchCatalog.Settings]);
+        Assert.DoesNotContain(NotchCatalog.Settings, byKind.Keys);   // the corner button of the panel replaces the card
     }
 
     [Fact]

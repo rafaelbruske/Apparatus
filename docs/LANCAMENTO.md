@@ -20,6 +20,12 @@ essa versão: apague-a (`git push origin --delete v0.9.30` e `git tag -d v0.9.30
 
 O `build\release.ps1` continua servindo para gerar um instalador **local**, para testar antes de lançar.
 
+**Numeração dos instaladores de teste (15/12/2026):** use o próximo número da release com o sufixo `-teste.N`, por exemplo
+`.\build\release.ps1 -Version 0.9.34-teste.1 -Output artifacts\teste-0.9.34-teste.1` e `.\build\verify-release.ps1 -Version 0.9.34-teste.1 -Output ...`.
+Esse número fica **abaixo** da release de verdade (0.9.34-teste.2 < 0.9.34) e acima da anterior (0.9.33), então a release real atualiza
+a versão de teste sem desinstalar. Quatro partes (`0.9.34.1`) o Velopack recusa (exige 3 partes, SemVer2), e um número como `0.9.41`
+ficaria acima das próximas releases.
+
 ## O que o workflow faz, nesta ordem (`.github/workflows/release.yml`)
 
 Roda num Windows do GitHub (`windows-latest`). Cada passo que falha encerra tudo:
