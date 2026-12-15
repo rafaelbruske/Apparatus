@@ -320,7 +320,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
 - **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Falta:** editar arrastando os cartões
-  dentro do painel (hoje a edição é pela lista em Configurações → Notch; "Nova página" vazia some se o próximo cartão couber na página 1);
+  dentro do painel, pelo **lápis** do canto (decisão do dono, 15/12/2026: remover, trocar de lugar etc., **só se for viável**; hoje o lápis e a engrenagem abrem Configurações → Notch e a edição é pela lista; "Nova página" vazia some se o próximo cartão couber na página 1);
   cartões de notas e de tarefas; métricas do PC e previsão do tempo (abaixo); mover um cartão de uma página para outra; verificar o que a lista
   "Não verificado" de `NOTCH.md` aponta (mídia tocando, ação do usuário, segunda tela e DPI, jogo em tela cheia, memória). A curva de baixo é uma região
   sem suavização; se incomodar, o caminho é transparência por pixel, bem mais trabalho. **Registro original da ideia:**

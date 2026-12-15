@@ -218,6 +218,9 @@ public sealed class NotchService : IDisposable
         }
     }
 
+    /// <summary>Shows or clears the line at the bottom of the panel that names what the pointer is over.</summary>
+    public void ShowHint(string? title, string? summary) => _window?.ShowHint(title, summary);
+
     public void OpenSettings()
     {
         Close();

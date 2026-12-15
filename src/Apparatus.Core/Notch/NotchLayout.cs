@@ -148,7 +148,6 @@ public static class NotchLayout
                 NotchCatalog.NewCard(NotchCatalog.Date),
                 NotchCatalog.NewCard(NotchCatalog.Disk, "C:"),
                 NotchCatalog.NewCard(NotchCatalog.Capture),
-                NotchCatalog.NewCard(NotchCatalog.Settings),
             },
         },
         new NotchPage

@@ -38,6 +38,16 @@ public abstract class NotchCardView
 
     // ---------------------------------------------------------------- building blocks
 
+    /// <summary>
+    /// What to show in the strip at the bottom of the panel while the pointer is over an element: its name and a short line on what it does.
+    /// Used instead of tooltips, which would pop up over the cards (or outside the panel).
+    /// </summary>
+    protected void Hint(UIElement element, string title, string summary)
+    {
+        element.PointerEntered += (_, _) => Owner.ShowHint(title, summary);
+        element.PointerExited += (_, _) => Owner.ShowHint(null, null);
+    }
+
     protected static Brush Res(string key) => (Brush)Application.Current.Resources[key];
 
     protected static Border Shell(UIElement content, Thickness? padding = null) => new()
@@ -62,7 +72,7 @@ public abstract class NotchCardView
     protected static FontIcon Icon(string glyph, double size = 16) => new() { Glyph = glyph, FontFamily = Icons, FontSize = size };
 
     /// <summary>A flat round-ish icon button that does not take the focus (the notch never does).</summary>
-    protected static Button IconButton(string glyph, Action click, string tip, double size = 30, double glyphSize = 14)
+    protected Button IconButton(string glyph, Action click, string title, string summary, double size = 30, double glyphSize = 14)
     {
         var b = new Button
         {
@@ -72,7 +82,7 @@ public abstract class NotchCardView
             Background = new SolidColorBrush(Colors.Transparent), BorderThickness = new Thickness(0),
             IsTabStop = false, AllowFocusOnInteraction = false,
         };
-        ToolTipService.SetToolTip(b, tip);
+        Hint(b, title, summary);
         b.Click += (_, _) => click();
         return b;
     }
@@ -194,11 +204,11 @@ public sealed class TimerCardView : NotchCardView
     {
         _time = Text("", 26, bold: true);
         _time.HorizontalAlignment = HorizontalAlignment.Left;
-        var toggle = IconButton("\uE768", () => { Owner.Timer.Toggle(DateTime.UtcNow); Tick(DateTime.Now); }, "Iniciar ou pausar", 28, 13);
+        var toggle = IconButton("\uE768", () => { Owner.Timer.Toggle(DateTime.UtcNow); Tick(DateTime.Now); }, "Iniciar ou pausar", "Liga ou pausa a contagem regressiva.", 28, 13);
         _toggleIcon = (FontIcon)toggle.Content;
-        var less = IconButton("\uE738", () => { Owner.Timer.AdjustMinutes(-5, DateTime.UtcNow); Tick(DateTime.Now); }, "Menos 5 minutos", 28, 11);
-        var more = IconButton("\uE710", () => { Owner.Timer.AdjustMinutes(+5, DateTime.UtcNow); Tick(DateTime.Now); }, "Mais 5 minutos", 28, 11);
-        var reset = IconButton("\uE72C", () => { Owner.Timer.Reset(); Tick(DateTime.Now); }, "Zerar", 28, 11);
+        var less = IconButton("\uE738", () => { Owner.Timer.AdjustMinutes(-5, DateTime.UtcNow); Tick(DateTime.Now); }, "Menos 5 minutos", "Diminui em 5 minutos o tempo do timer.", 28, 11);
+        var more = IconButton("\uE710", () => { Owner.Timer.AdjustMinutes(+5, DateTime.UtcNow); Tick(DateTime.Now); }, "Mais 5 minutos", "Aumenta em 5 minutos o tempo do timer.", 28, 11);
+        var reset = IconButton("\uE72C", () => { Owner.Timer.Reset(); Tick(DateTime.Now); }, "Zerar o timer", "Para a contagem e volta ao tempo escolhido.", 28, 11);
 
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 0) };
         buttons.Children.Add(toggle);
@@ -232,12 +242,12 @@ public sealed class CounterCardView : NotchCardView
         _value = Text("", 24, bold: true);
         _value.HorizontalAlignment = HorizontalAlignment.Center;
         _value.Tapped += (_, _) => { Owner.Counter = 0; Tick(DateTime.Now); };
-        ToolTipService.SetToolTip(_value, "Clique no número para zerar");
+        Hint(_value, "Contador", "Clique no número para voltar a zero.");
         var buttons = new Grid { ColumnSpacing = 2 };
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
         buttons.ColumnDefinitions.Add(new ColumnDefinition());
-        var minus = IconButton("", () => { Owner.Counter--; Tick(DateTime.Now); }, "Menos um", 28, 11);
-        var plus = IconButton("", () => { Owner.Counter++; Tick(DateTime.Now); }, "Mais um", 28, 11);
+        var minus = IconButton("", () => { Owner.Counter--; Tick(DateTime.Now); }, "Menos um", "Diminui o contador em um.", 28, 11);
+        var plus = IconButton("", () => { Owner.Counter++; Tick(DateTime.Now); }, "Mais um", "Aumenta o contador em um.", 28, 11);
         minus.HorizontalAlignment = HorizontalAlignment.Center;
         plus.HorizontalAlignment = HorizontalAlignment.Center;
         Grid.SetColumn(plus, 1);
@@ -342,7 +352,7 @@ public sealed class ClipboardCardView : NotchCardView
                 Child = line, CornerRadius = new CornerRadius(6), Padding = new Thickness(6, 3, 6, 3),
                 Background = new SolidColorBrush(Color.FromArgb(0x14, 0xFF, 0xFF, 0xFF)),
             };
-            ToolTipService.SetToolTip(row, "Clique para copiar de novo");
+            Hint(row, "Copiar de novo", "Coloca este item de volta na área de transferência.");
             string text = entry.Text;
             row.Tapped += async (_, _) =>
             {
@@ -387,10 +397,10 @@ public sealed class MediaCardView : NotchCardView
         _title = Text("Nada tocando", 13, bold: true);
         _artist = Text("", 11, opacity: 0.7);
         _time = Text("", 10, opacity: 0.6);
-        _play = IconButton("", () => _ = Act(Owner.Media.ToggleAsync), "Tocar ou pausar", 34, 16);
+        _play = IconButton("", () => _ = Act(Owner.Media.ToggleAsync), "Tocar ou pausar", "Controla a mídia que está tocando no Windows.", 34, 16);
         _playIcon = (FontIcon)_play.Content;
-        var prev = IconButton("", () => _ = Act(Owner.Media.PreviousAsync), "Anterior", 30, 13);
-        var next = IconButton("", () => _ = Act(Owner.Media.NextAsync), "Próxima", 30, 13);
+        var prev = IconButton("", () => _ = Act(Owner.Media.PreviousAsync), "Faixa anterior", "Volta para a faixa anterior da mídia que está tocando.", 30, 13);
+        var next = IconButton("", () => _ = Act(Owner.Media.NextAsync), "Próxima faixa", "Pula para a próxima faixa da mídia que está tocando.", 30, 13);
         var controls = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
         controls.Children.Add(prev);
         controls.Children.Add(_play);
@@ -501,8 +511,25 @@ public sealed class ShortcutCardView : NotchCardView
             label = action?.Name ?? "Ação removida";
             glyph = "";
         }
+        // The name and what the card does are shown in the strip at the bottom of the panel when the pointer is over it.
+        string summary = card.Kind switch
+        {
+            NotchCatalog.Launcher => "Abre a busca do Apparatus (apps, arquivos, snippets, ações e mais).",
+            NotchCatalog.Capture => "Congela a tela para escolher uma área, anotar, copiar ou salvar.",
+            NotchCatalog.Settings => "Abre as configurações do Apparatus.",
+            _ => card.Kind == NotchCatalog.Action && owner.FindAction(card.Arg) is null
+                ? "Esta ação não existe mais; troque-a em Configurações → Notch."
+                : "Roda esta ação salva no Apparatus.",
+        };
+        string title = card.Kind switch
+        {
+            NotchCatalog.Launcher => "Busca",
+            NotchCatalog.Capture => "Captura de tela",
+            NotchCatalog.Settings => "Configurações",
+            _ => label,
+        };
         bool wide = card.Cols >= 2;
-        var icon = Icon(glyph, wide ? 20 : 24);
+        var icon = Icon(glyph, wide ? 20 : 28);
         var name = Text(label, 11, opacity: 0.85);
         name.TextAlignment = TextAlignment.Center;
         name.TextWrapping = TextWrapping.NoWrap;
@@ -519,14 +546,13 @@ public sealed class ShortcutCardView : NotchCardView
         }
         else
         {
-            var stack = new StackPanel { Spacing = 4, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            // A small card is just its icon: the hint says what it is.
             icon.HorizontalAlignment = HorizontalAlignment.Center;
-            stack.Children.Add(icon);
-            stack.Children.Add(name);
-            content = stack;
+            icon.VerticalAlignment = VerticalAlignment.Center;
+            content = icon;
         }
         var shell = Shell(content, new Thickness(4));
-        ToolTipService.SetToolTip(shell, label);
+        Hint(shell, title, summary);
         shell.PointerEntered += (_, _) => shell.Background = Res("ControlFillColorSecondaryBrush");
         shell.PointerExited += (_, _) => shell.Background = Res("CardBackgroundFillColorDefaultBrush");
         shell.Tapped += (_, _) => Owner.RunShortcut(card);
