@@ -116,9 +116,15 @@
                     <ToggleSwitch x:Name="EnabledSwitch" Grid.Column="1" Header="Ativada" Toggled="OnEdited" />
                 </Grid>
 
-                <ComboBox x:Name="CategoryBox" Header="Categoria (opcional)" IsEditable="True" Width="320" TextSubmitted="OnCategorySubmitted" SelectionChanged="OnEdited" />
-
-                <StackPanel x:Name="AvailabilityHost" />
+                <!-- category and where the action is available, side by side -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <ComboBox x:Name="CategoryBox" Header="Categoria (opcional)" IsEditable="True" Width="320" VerticalAlignment="Top" TextSubmitted="OnCategorySubmitted" SelectionChanged="OnEdited" />
+                    <StackPanel x:Name="AvailabilityHost" Grid.Column="1" VerticalAlignment="Top" />
+                </Grid>
 
                 <!-- hotkey -->
                 <StackPanel Spacing="8">

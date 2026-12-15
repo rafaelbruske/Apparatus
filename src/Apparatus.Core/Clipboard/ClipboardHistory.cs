@@ -275,6 +275,7 @@ public sealed class ClipboardProvider : ISearchProvider
 {
     public const string Keyword = "clip";
     private const double BaseScore = 9000;
+    private const double PinnedBonus = 1000;   // above anything a fuzzy match or the age of an entry can add
     private const int MaxShown = 30;
 
     private readonly ClipboardHistoryStore _store;
@@ -321,7 +322,7 @@ public sealed class ClipboardProvider : ISearchProvider
         IEnumerable<(ClipEntry Entry, double Score)> ranked;
         if (query.IsEmpty)
         {
-            ranked = _store.All.Select((e, i) => (e, BaseScore - i));
+            ranked = _store.All.Select((e, i) => (e, BaseScore - i * 0.01));   // newest first; the whole list stays within 100 points
         }
         else
         {
@@ -331,7 +332,9 @@ public sealed class ClipboardProvider : ISearchProvider
                 .Select(x => (x.Entry, BaseScore + x.Fuzzy));
         }
 
+        // Pinned entries come first, whatever the rest of the score says.
         var results = ranked
+            .Select(x => (x.Entry, Score: x.Entry.Pinned ? x.Score + PinnedBonus : x.Score))
             .OrderByDescending(x => x.Score)
             .Take(MaxShown)
             .Select(x => ToResult(x.Entry, x.Score, _now()))

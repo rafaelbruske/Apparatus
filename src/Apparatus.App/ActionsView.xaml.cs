@@ -984,7 +984,13 @@ public sealed partial class ActionsView : UserControl
 
     private void OnSave(object sender, RoutedEventArgs e) => TrySave();
 
-    private void OnDiscard(object sender, RoutedEventArgs e) =>
+    private void OnDiscard(object sender, RoutedEventArgs e) => DiscardEdits();
+
+    /// <summary>
+    /// Puts the editor back as the action is stored. The view lives as long as the settings window, so edits that were only marked as
+    /// not wanted would still be in the fields the next time the page is shown.
+    /// </summary>
+    private void DiscardEdits() =>
         LoadEditor(_current.Id == 0 ? new ActionDefinition() : _services.Actions.Get(_current.Id)?.Clone() ?? new ActionDefinition());
 
     private void ShowStatus(string message, InfoBarSeverity severity)
@@ -1047,7 +1053,7 @@ public sealed partial class ActionsView : UserControl
         switch (await dialog.ShowAsync())
         {
             case ContentDialogResult.Primary: return TrySave();
-            case ContentDialogResult.Secondary: _dirty = false; return true;
+            case ContentDialogResult.Secondary: DiscardEdits(); return true;
             default: return false;
         }
     }

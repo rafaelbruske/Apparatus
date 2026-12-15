@@ -200,6 +200,18 @@ public class AssistantToolsTests : IDisposable
     }
 
     [Fact]
+    public void RunMyAction_TheButtonDoesNotShowWhatTheActionTypes()
+    {
+        var action = MyAction("Entrar");
+        action.Steps = new() { ActionStep.Create(StepKind.TypeText, ("text", "segredo-123")) };
+
+        var r = Run("run_my_action", """{"name":"Entrar"}""", new[] { action });
+
+        Assert.True(r.Accepted, r.Rejection);
+        Assert.Equal("Digitar texto", r.Action!.Description);
+    }
+
+    [Fact]
     public void RunMyAction_UnknownDisabledOrAmbiguous_IsRejected()
     {
         Assert.False(Run("run_my_action", """{"name":"nope"}""", new[] { MyAction("A") }).Accepted);

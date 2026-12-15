@@ -4,6 +4,7 @@ using Apparatus.Core.Assistant;
 using Apparatus.Core.Search;
 using Apparatus.Core.Search.Providers;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Windows.System;
 
 namespace Apparatus.App;
@@ -40,6 +41,9 @@ public sealed partial class LauncherWindow
         ChatItems.ItemsSource = Chat.Entries;
         Chat.Entries.CollectionChanged += OnChatEntriesChanged;
         Chat.BusyChanged += (_, _) => DispatcherQueue.TryEnqueue(UpdateAiFooter);
+        // The status can be cut with "…" in a narrow window; hovering it shows the whole text (provider and model included).
+        StatusText.RegisterPropertyChangedCallback(TextBlock.TextProperty, (_, _) =>
+            ToolTipService.SetToolTip(StatusText, StatusText.Text.Length > 0 ? StatusText.Text : null));
     }
 
     // ------------------------------------------------------------------------------------------ mode

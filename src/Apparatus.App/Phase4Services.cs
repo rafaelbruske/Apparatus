@@ -2,6 +2,7 @@ using System.Text.Json;
 using Apparatus.Core;
 using Apparatus.Core.Actions;
 using Apparatus.Core.Extensions;
+using Apparatus.Core.Snippets;
 using Apparatus.Native;
 using Microsoft.UI.Dispatching;
 
@@ -63,7 +64,7 @@ public sealed class ClipboardService : IDisposable
         {
             var entry = _services.ClipboardStore.Get(id);
             if (entry is null || _services.Expander is null) return;
-            await _services.Expander.InsertPlainAsync(entry.Text, target, copyOnly);
+            await _services.Expander.InsertPlainAsync(entry.Text, target, copyOnly, InsertMode.Paste);
         }
         catch (Exception ex)
         {

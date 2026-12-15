@@ -143,6 +143,22 @@ public class StepCatalogTests
     }
 
     [Fact]
+    public void TypedText_IsLeftOutOfSummaries()
+    {
+        var type = ActionStep.Create(StepKind.TypeText, ("text", "segredo-123"));
+        var action = new ActionDefinition
+        {
+            Name = "Entrar",
+            Hotkey = "Ctrl+Alt+E",
+            Steps = { type, ActionStep.Create(StepKind.SendKeys, ("keys", "Enter")) },
+        };
+
+        Assert.Equal("Digitar texto", StepCatalog.Summarize(type));
+        Assert.Equal("Macro de 2 passos: Digitar texto → Teclas: Enter", action.Describe());
+        Assert.Equal("Ctrl+Alt+E  ·  Macro de 2 passos: Digitar texto → Teclas: Enter", ActionsProvider.ToResult(action).Subtitle);
+    }
+
+    [Fact]
     public void LongPaths_AreShortened()
     {
         var step = ActionStep.Create(StepKind.OpenApp, ("target", @"C:\Program Files\Adobe\Adobe Photoshop 2025\Support Files\Photoshop.exe"));

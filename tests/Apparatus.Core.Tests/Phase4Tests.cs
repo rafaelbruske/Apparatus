@@ -320,6 +320,23 @@ public class ClipboardHistoryTests
         Assert.Equal(e.Id.ToString(), r.Payload);
     }
 
+    [Fact]
+    public async Task PinnedEntries_ComeFirst_EvenWhenOlder_AndAlsoWhenFiltering()
+    {
+        using var store = new ClipboardHistoryStore(":memory:", ClipboardCipher.CreateEphemeral());
+        var oldest = store.Add("relatório antigo", "Notepad", T0)!;
+        store.Add("relatório do meio", "Notepad", T0.AddMinutes(5));
+        store.Add("relatório novo", "Notepad", T0.AddMinutes(10));
+        store.SetPinned(oldest.Id, true);
+        var p = Provider(store);
+
+        Assert.Equal(new[] { "relatório antigo", "relatório novo", "relatório do meio" }, (await Ask(p, "clip")).Select(r => r.Title).ToArray());
+        Assert.Equal("relatório antigo", (await Ask(p, "clip relatório")).First().Title);
+
+        store.SetPinned(oldest.Id, false);   // unpinned: back to newest first
+        Assert.Equal(new[] { "relatório novo", "relatório do meio", "relatório antigo" }, (await Ask(p, "clip")).Select(r => r.Title).ToArray());
+    }
+
     [Theory]
     [InlineData(10, "agora há pouco")]
     [InlineData(5 * 60, "há 5 min")]

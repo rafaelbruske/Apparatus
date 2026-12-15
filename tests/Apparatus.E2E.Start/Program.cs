@@ -505,7 +505,8 @@ internal static class Program
 
         if (!injected) { Report.Add("SKIP  macro recording: the target form could not take the foreground"); return; }
         var steps = session.Stop();
-        var text = steps.Select(Apparatus.Core.Actions.StepCatalog.Summarize).ToList();
+        // With the typed text, which is what is checked here; the summaries on screen leave it out.
+        var text = steps.Select(s => s.Kind == Apparatus.Core.Actions.StepKind.TypeText ? "Digitar: " + s.Get("text") : Apparatus.Core.Actions.StepCatalog.Summarize(s)).ToList();
         Report.Add("INFO  recorded: " + string.Join(" | ", text));
         Check("Pause was seen as the stop key", stopped == 1, $"stop raised {stopped} time(s)");
         Check("typed letters become one text step", text.Count > 0 && text[0] == "Digitar: ola", text.FirstOrDefault() ?? "(none)");

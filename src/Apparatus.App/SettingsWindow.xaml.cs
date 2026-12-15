@@ -97,6 +97,9 @@ public sealed partial class SettingsWindow : Window
     private const string SnippetsKeywords = "snippets texto gatilho categoria novo importar exportar variaveis",
         ActionsKeywords = "acoes atalhos atalho teclado passos macro gravar novo importar exportar";
 
+    /// <summary>Same as the width in the XAML. With 244 the number of results was cut off after the longest page names ("Conexão e comportamento"), and with 272 still at 175 %.</summary>
+    private const double NavWidth = 288;
+
     private readonly Dictionary<string, TextBlock> _navCounts = new();
     private string _query = "";
 
@@ -425,7 +428,7 @@ public sealed partial class SettingsWindow : Window
         bool manager = page == SnippetsPage || page == ActionsPage;
         if (!manager) _lastSettingsPage = page;
         NavPanel.Visibility = manager ? Visibility.Collapsed : Visibility.Visible;
-        NavColumn.Width = manager ? new GridLength(0) : new GridLength(244);
+        NavColumn.Width = manager ? new GridLength(0) : new GridLength(NavWidth);
     }
 
     private string _lastSettingsPage = "general";
