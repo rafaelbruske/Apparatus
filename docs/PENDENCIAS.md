@@ -1,7 +1,7 @@
 # O que ainda falta
 
 Estado: Fases 0 a 7 concluídas (veja `PLANO.md`). Esta lista reúne o que ficou de fora, com o motivo, o que é preciso para fazer e, quando
-for o caso, a decisão que cabe ao dono do projeto. Atualizada em 21/11/2026.
+for o caso, a decisão que cabe ao dono do projeto. Atualizada em 14/12/2026.
 
 ## 1. Decisões que dependem de você
 
@@ -26,6 +26,8 @@ Sem ela o SmartScreen avisa na primeira execução do instalador e a opção A a
 custos, caminhos). Decisão: assinar ou não, e com qual serviço.
 
 ## 2. Verificação que ainda não foi feita com cliques reais
+O roteiro numerado, para marcar o que já foi testado, está em `TESTES-PENDENTES.md`.
+
 **Já confirmado pelo dono do projeto, no app instalado (0.7.4, 21/11/2026):** `Alt+Space` abre a busca; regravar o atalho em
 Configurações → Atalho do launcher não abre mais o menu do sistema da janela (Restaurar/Mover/Tamanho).
 
@@ -164,12 +166,11 @@ ajuste do Print Screen do Windows com desfazer exato. Verificada à mão em 2 mo
   (991 no total) e a compilação; a classe `CaptureOcr` rodou num programa de prova fora do app, com imagens geradas (idioma Português do Brasil, o único
   instalado aqui): texto escuro no claro de 11 a 28 px, claro no escuro, faixa de 20 px (ampliada) e imagem sem texto (aviso). Leu tudo, com erros
   pequenos de reconhecimento em texto de 14 px (um "do" lido "dc" e um "R$" que sumiu; com 11, 16 e 28 px saiu certo), então **o resultado não é
-  perfeito e vale conferir o texto colado**. **Código pequeno (10/12/2026):** numa imagem de 287 x 232 px com `using ...;` de ~13 px (claro no escuro), a primeira versão devolveu as palavras fora de ordem (todos os "using" juntos, depois o resto das linhas) e com "uslng"; agora as palavras são postas em linhas pela posição e a área é lida de novo ampliada 2x, e saíram as 13 linhas certas, com erros que restam do motor ("Movimentacao" certo, mas "Netz" por "NetZ", `;` e "IO" que faltam em duas linhas). Não adiantou inverter as cores nem ampliar 3x. **Seção do OCR nas configurações (10/12/2026):** explicação, lista de idiomas instalados (`OcrEngine.AvailableRecognizerLanguages`; aqui só Português (Brasil), que a prova listou certo), botão para `ms-settings:regionlanguage` e "Atualizar lista". **Não verificado:** a página na tela (layout, quebra de linha, tema claro, escala 150 %/175 %), o botão abrir mesmo as configurações, a lista com mais de um idioma, **Achado do dono, mesmo dia:** o recurso de OCR não aparece na tela de idiomas do Windows 11; o comando `Add-WindowsCapability` rodou com sucesso mas o inglês não apareceu, nem no Apparatus nem nas configurações. O `CBS.log` mostra o pacote `LanguageFeatures-OCR-en-us` instalado com "Reboot required: yes" e `C:\Windows\OCR` ainda só com `pt-br`; `OcrEngine.AvailableRecognizerLanguages` só listava pt-BR, ou seja, **falta reiniciar o Windows** (a reinicialização ainda não foi feita nem conferida). O texto da página foi corrigido (o comando é o caminho; reiniciar; o idioma também precisa estar em "Idiomas preferidos" para ser usado, e a lista agora marca os que estão fora dela). Não verificado: o inglês aparecer na lista depois de reiniciar. **Não verificado:** o botão e `Ctrl+T` na tela da captura (mouse e teclado reais), o aviso de "sem
+  perfeito e vale conferir o texto colado**. **Código pequeno (10/12/2026):** numa imagem de 287 x 232 px com `using ...;` de ~13 px (claro no escuro), a primeira versão devolveu as palavras fora de ordem (todos os "using" juntos, depois o resto das linhas) e com "uslng"; agora as palavras são postas em linhas pela posição e a área é lida de novo ampliada 2x, e saíram as 13 linhas certas, com erros que restam do motor ("Movimentacao" certo, mas "Netz" por "NetZ", `;` e "IO" que faltam em duas linhas). Não adiantou inverter as cores nem ampliar 3x. **Seção do OCR nas configurações (10/12/2026):** explicação, lista de idiomas instalados (`OcrEngine.AvailableRecognizerLanguages`; aqui só Português (Brasil), que a prova listou certo), botão para `ms-settings:regionlanguage` e "Atualizar lista". **Não verificado:** a página na tela (layout, quebra de linha, tema claro, escala 150 %/175 %), o botão abrir mesmo as configurações, a lista com mais de um idioma, **Achado do dono, mesmo dia:** o recurso de OCR não aparece na tela de idiomas do Windows 11; o comando `Add-WindowsCapability` rodou com sucesso mas o inglês não apareceu, nem no Apparatus nem nas configurações. O `CBS.log` mostra o pacote `LanguageFeatures-OCR-en-us` instalado com "Reboot required: yes" e `C:\Windows\OCR` ainda só com `pt-br`; `OcrEngine.AvailableRecognizerLanguages` só listava pt-BR, ou seja, **falta reiniciar o Windows** (a reinicialização ainda não foi feita nem conferida). O texto da página foi corrigido (o comando é o caminho; reiniciar; o idioma também precisa estar em "Idiomas preferidos" para ser usado, e a lista agora marca os que estão fora dela). Não verificado: o inglês aparecer na lista depois de reiniciar. **Visto pelo dono (14/12/2026):** o inglês aparece na lista do Apparatus. **Não verificado:** o botão e `Ctrl+T` na tela da captura (mouse e teclado reais), o aviso de "sem
   texto", texto de verdade da tela (fontes e antisserrilhado de outros programas), outros idiomas, escala acima de 100 % e o app instalado.
 
 - **Desfoque, conta-gotas, mover desenhos e idioma do OCR (11/12/2026, a pedido do dono; feito, branch `feature/captura-anotacoes`):** detalhes e o
-  que foi verificado em `docs/CAPTURA.md`. **Não feito:** redimensionar um item já desenhado; mudar a cor ou a espessura de um item depois de feito;
-  o conta-gotas fora da tela de captura (um comando no launcher, por exemplo). **Atenção:** o desfoque nas intensidades baixas deixa o texto quase
+  que foi verificado em `docs/CAPTURA.md`. **Não feito:** o conta-gotas fora da tela de captura (um comando no launcher, por exemplo). **Atenção:** o desfoque nas intensidades baixas deixa o texto quase
   legível; para senhas vale o padrão (60 %) ou "Proteger senha". **Não verificado:** escala acima de 100 %, salvar e imprimir com desfoque, mover lápis e
   marca-texto, desfoque numa área do tamanho da tela e o app instalado. O prompt do assistente passou a citar os recursos novos, sem medição com IA de verdade.
   **Ajustes depois do teste do dono, mesmo dia:** ponteiro normal com o popup da cor aberto e sobre a barra; moldura ao passar em qualquer ponto do item
@@ -199,15 +200,13 @@ Pendências do módulo (atualizado em 25/11/2026):
 - O flash da captura automática foi medido em 2 monitores (brilho sobe e volta em ~300 ms, o arquivo salvo não o contém); não foi visto em DPI alto.
 
 *Limites do módulo*
-- Anotações não são editáveis depois de inseridas (não dá para mover, redimensionar ou reescrever); só desfazer.
+- Um texto já inserido não pode ser reescrito: só movido ou apagado.
 - Fonte e tamanho do modo de texto não são lembrados entre capturas (a cor é).
 - A leitura da tela usa GDI: conteúdo protegido ou em tela cheia exclusiva pode sair preto (a gravação, com Windows.Graphics.Capture, resolveria).
 - A janela de salvar só abre em Imagens (limite do seletor do Windows); a pasta configurada vale para a captura automática.
-- Escolher uma janela clicando nela, durante a seleção, não existe (só região).
 
 *Futuro*
 - **Gravação de tela** (monitor inteiro ou janela de um aplicativo): planejada sobre `CaptureTarget`/`IFrameSource` com Windows.Graphics.Capture.
-- WebP: adiado (exige libwebp como DLL nativa e aviso de terceiros).
 
 ## 2.4 Menu Iniciar no estilo clássico (24/11/2026)
 - O menu Iniciar do Apparatus passou ao layout de duas colunas (como o do StartAllBack): à esquerda os apps fixados e os mais usados
@@ -260,8 +259,8 @@ Pendências do módulo (atualizado em 25/11/2026):
   criando a tag, com notas dos pull requests e todos os arquivos de `artifacts\releases`. O envio de tag, que era o jeito original, saiu (decisão do dono):
   publicava sem confirmação e nunca tinha rodado. Guia, ordem dos passos e o que fazer quando falha em `docs/LANCAMENTO.md`.
   **Verificado no GitHub:** a primeira release, `v0.9.29`, saiu completa pelo botão (tag, seis arquivos, notas por rótulo), e o dono atualizou o app da
-  0.9.28 para ela. **Não verificado:** instalar pelo `Setup.exe` de lá, o botão recusando uma execução no GitHub e o workflow já sem o gatilho de tag (só
-  na próxima release). Com publicação direta, uma falha no último passo deixa uma release pela metade: apague a release e a tag e refaça.
+  0.9.28 para ela. O workflow sem o gatilho de tag já publicou releases depois disso (a partir da `v0.9.30`). **Não verificado:** instalar pelo `Setup.exe`
+  de lá e o botão recusando uma execução no GitHub. Com publicação direta, uma falha no último passo deixa uma release pela metade: apague a release e a tag e refaça.
   **Ideia (sem decisão):** pacote delta com `vpk download github`.
 - **Verificação dos pull requests (25/11/2026):** `.github/workflows/ci.yml` ("Verificar" / trabalho "Compilar e testar") compila o app e os projetos E2E, roda os
   testes unitários, confere a sintaxe dos scripts de `build\` e ensaia o instalador (`release.ps1` + `verify-release.ps1` com versão descartável) em cada pull
@@ -278,8 +277,8 @@ Pendências do módulo (atualizado em 25/11/2026):
 - **Atualização pelo GitHub (25/11/2026):** o botão "Usar o GitHub" (Configurações → Atualizações e dados) preenche a fonte com o repositório oficial; o app usa o
   `GithubSource` do Velopack, que pergunta à API qual é a release mais recente e compara localmente, sem enviar a versão instalada. Continua desligado até o
   usuário clicar. **Verificado:** os testes (`UpdateSourcesTests`), a tela (o botão preenche o campo e grava a configuração, num perfil isolado) e o pedido
-  real da biblioteca, medido num servidor de gravação. **Não verificado:** a atualização de ponta a ponta contra o GitHub (não há release ainda), o tema claro
-  e DPI alto. Detalhes em `docs/LANCAMENTO.md`.
+  real da biblioteca, medido num servidor de gravação. **Verificado depois (08/12/2026, pelo dono):** o app instalado na 0.9.28 se atualizou pelo GitHub para a
+  0.9.29. **Não verificado:** o tema claro e DPI alto. Detalhes em `docs/LANCAMENTO.md`.
 - Tamanho: 177 MB instalado, 80 MB o instalador. `Microsoft.Windows.SDK.NET.dll` (24 MB) é o maior arquivo e não é reduzível sem
   cortes arriscados do WinUI.
 
@@ -332,9 +331,8 @@ Pendências do módulo (atualizado em 25/11/2026):
   - **Conteúdo possível:** o que está tocando, com play/pause e volume; atalhos para ações, snippets e captura; últimos itens da área de
     transferência; relógio, calendário e timer; uma "prateleira" para soltar arquivos e arrastá-los depois para outro lugar.
   - **Primeira versão sugerida:** só o notch com a mídia e os atalhos, desligado por padrão.
-- **Captura: selecionar uma janela com um clique (10/12/2026, a pedido do dono; feito):** detalhes em `docs/CAPTURA.md`. **Não feito:** escolher uma
-  parte de dentro da janela (um painel, a página no navegador), capturar o conteúdo de uma janela coberta por outra e juntar uma janela que
-  passa de um monitor para o outro.
+- **Captura: selecionar uma janela com um clique (10/12/2026, a pedido do dono; feito):** detalhes em `docs/CAPTURA.md`. **Não feito:** capturar o
+  conteúdo de uma janela coberta por outra e juntar uma janela que passa de um monitor para o outro.
 - **Extensões pela tela: incluídas, criar, compartilhar e importar (10/12/2026, a pedido do dono; feito):** detalhes em `docs/EXTENSOES.md`; a lógica
   está em `ExtensionFiles` (Core, com testes). Excluir (para a Lixeira) fica no cartão de cada uma. **Não feito:** salvar o `.zip` direto num
   lugar escolhido (hoje é copiar e colar) e um catálogo baixado da internet. Quando uma versão nova do app muda uma extensão incluída, a cópia
@@ -428,8 +426,22 @@ Pendências do módulo (atualizado em 25/11/2026):
   - **Visto de passagem, não alterado:** quando a última tecla do gatilho usa `Shift` (como o `Ê`), a expansão espera cerca de 0,4 s. O hook segura
     o soltar do `Shift` enquanto expande e a espera por "modificadores soltos" só termina no limite de 400 ms; vale para qualquer gatilho assim, e
     antes da correção era igual (403 ms nos registros). Dá para melhorar sem risco de deixar o `Shift` preso? Não investigado.
-- Copiar de novo um item do histórico da área de transferência (`Ctrl+Enter`) troca cada quebra de linha do Windows por `\r\r\n`
-  (`SnippetService.InsertPlainAsync`, caminho de só copiar). Visto na leitura do código; **não confirmado na tela** nem corrigido.
+- **Senha de macro visível na busca (14/12/2026; corrigido):** o resumo de uma ação mostrava a primeira linha do passo "Digitar texto". Agora mostra só
+  "Digitar texto" no launcher, na lista de ações, na lista de passos e nos botões do assistente; o texto aparece apenas no campo do passo, no editor.
+  **Verificado:** testes e, num perfil isolado, pela automação da tela (busca, lista de ações e de passos; o campo segue com o texto). **Não verificado:** o app
+  instalado. **Continuam mostrando o conteúdo:** passos de comando e de PowerShell e os argumentos de "Abrir aplicativo" (não ponha senha neles), e as telas
+  de aprovação e de conflito da sincronização, de propósito, para se ver o que a ação recebida faz. O campo do editor não mascara o texto.
+- **Quebra de linha ao só copiar do histórico (15/12/2026; reforçado):** o caminho de só copiar trocava cada `\n` por `\r\n` sem ver que o texto já tinha
+  `\r\n` (`\r\r\n`, em teoria uma linha em branco a mais). O dono testou (teste 34) e não viu linhas em branco nem duplicadas, com `Enter` e com `Ctrl+Enter`;
+  mesmo assim a troca agora é `LineBreaks.ToWindows` (Core, com testes) nos três lugares que a faziam.
+- **`Enter` no histórico da área de transferência colava texto errado no Bloco de Notas (15/12/2026, teste 33 do dono; corrigido):** `C:\Users\...\Temp` saía
+  `C:pppp…`. O texto era digitado como teclas Unicode e o Bloco de Notas novo perde caracteres nisso; reproduzido num app de teste (um caminho saiu sem
+  `Users\`). Agora o `Enter` do histórico cola pela área de transferência (`InsertMode.Paste`, como o rodapé diz: "↵ Colar"). **Verificado:** três colagens seguidas
+  no Bloco de Notas, certas (antes, errada). **Não verificado:** pelo dono. Continua exposto ao mesmo problema, em tese: texto curto digitado (snippets de
+  expansão automática e o passo `insert` das extensões, com menos de 120 caracteres e sem quebra de linha, que são digitados).
+- **`Ctrl+D` no histórico da área de transferência (15/12/2026, teste 33 do dono; corrigido):** o item fixado ganhava a estrela, mas o rodapé seguia em "Fixar" e ele
+  não subia ao topo. Agora fixados vêm primeiro (também ao filtrar), o rodapé troca para "Desafixar" e a seleção acompanha o item. **Verificado:** testes e, num
+  app de teste, pela automação da tela. **Não verificado:** pelo dono.
 - **Escolher o aplicativo digitando o nome (26/11/2026, pedido do dono):** o passo "Abrir aplicativo" exigia o caminho do `.exe` ou o identificador
   `shell:AppsFolder`. Agora a caixa sugere os aplicativos instalados enquanto se digita (`docs/FASE3.md`). **Verificado:** testes; num perfil isolado, pela automação
   da tela: digitar "relog" ofereceu "Relógio", escolhê-lo escreveu `shell:AppsFolder\…WindowsAlarms…` e o passo passou a "Abrir Relógio", um caminho digitado ficou
@@ -447,8 +459,38 @@ Pendências do módulo (atualizado em 25/11/2026):
   depois, ocupa a tela e o rodapé aparece; com 8 e 12 resultados abre no mesmo lugar de antes. **Não verificado:** a 175 % de verdade, o modo da IA e o app
   instalado. **Pela conta, não testado:** a janela de campos de um snippet usa a mesma ideia de posição fixa e, a 175 % em 1080p, passaria da tela com 4 ou mais
   campos.
-- **Captura de tela saiu embaralhada (27/11/2026, relato do dono, não investigado):** no PC com monitores a 175 % e 150 %, uma imagem de tela saiu com cópias lado a
-  lado e linhas alternadas. Ainda não se sabe se veio da captura do Apparatus nem em que monitor; o dono vai testar de novo.
+- **Captura de tela saía embaralhada com escala diferente de 100 % (27/11/2026, relato do dono; causa achada e corrigida em 14/12/2026):** a imagem saía com
+  cópias lado a lado e linhas alternadas ao copiar, salvar e imprimir. O desenho final era pedido em pixels, mas o WinUI conta o tamanho pedido em unidades
+  de tela e aplica a escala por cima (a 150 %, 2880 × 1620), e a imagem era lida como se tivesse 1920 de largura. **Verificado:** as duas imagens do dono,
+  recortadas em 2880 e em 3360 pixels de largura (150 % e 175 %), voltam a ser coerentes; testes de `PictureSize`. **Verificado pelo dono (14/12/2026):** capturas na tela com escala
+  maior que 100 % saem certas. A captura automática não passava por esse caminho.
+- **Rodapé da conversa com a IA cortado a 150 % (15/12/2026, teste 46 do dono; ajustado):** a lista de atalhos ("Ctrl+Shift+C Copiar resposta") perdia o fim, porque a
+  coluna do provedor e modelo ("Google Gemini · gemini-3.5-flash-lite") pegava a largura primeiro. Agora os atalhos têm a largura toda e o texto do provedor e modelo é que
+  termina em "…" (`LauncherWindow.xaml`, `TextTrimming`). **Verificado:** pela automação da tela a 100 %, com um nome de modelo longo, os atalhos ficaram inteiros (390 px) e
+  o texto do modelo encolheu para 87 px. **Não verificado:** a 150 % pelo dono. O nome do provedor também pode ser cortado se a janela for estreita.
+- **"Disponível em" ao lado de "Categoria" em Ações e atalhos (15/12/2026, pedido do dono):** os dois campos agora ficam na mesma linha (`ActionsView.xaml`). **Verificado:**
+  pela automação da tela, os dois campos têm a mesma altura na tela e o texto de ajuda aparece embaixo do segundo. **Não verificado:** pelo dono; a tela de Snippets
+  continua com o campo em linha própria.
+- **Número de resultados cortado na barra lateral das configurações (15/12/2026, pedido do dono; ajustado):** ao pesquisar, o número ao lado de nomes longos
+  ("Conexão e comportamento", "Menu Iniciar do Apparatus") ficava cortado na borda. A coluna passou de 244 para 272 px e, como a 175 % ainda cortava (teste 46 do dono), para 288 px
+  (`SettingsWindow.xaml` e `NavWidth`). **Verificado:** pela automação da tela a 100 %, a folga do número até a borda da linha era de 12 a 14 px nos dois nomes mais longos
+  e com 272 px passou a ser de 37 a 42 px. **Não verificado:** a 150 %/175 % (o dono confere com 288 px). Não é uma solução de fundo: um nome mais longo no futuro voltaria a cortar o número.
+- **Descartar na pergunta de "Alterações não salvas" não desfazia a edição (15/12/2026, teste 41 do dono; corrigido):** em Snippets e em Ações e atalhos, ao voltar
+  às configurações e escolher "Descartar", a página era só marcada como sem alterações e os campos continuavam como estavam; ao reabrir a página o nome
+  alterado aparecia. Agora `DiscardEdits` devolve o editor ao que está salvo (o mesmo que o botão "Descartar alterações"). **Verificado:** pela automação da
+  tela, numa cópia com perfil isolado, nas duas páginas. **Não verificado:** pelo dono (teste 41). O `Esc` não volta das páginas Snippets e Ações e atalhos às
+  configurações; o dono não vê problema por ora e vai pedir mudanças de layout e de funcionamento dessas duas telas e do menu Iniciar numa tarefa posterior.
+- **Memória crescia a cada captura (15/12/2026, relato do dono; corrigido):** cada captura deixava cerca de 35 MB (2 monitores de 1920 x 1080) que não voltavam,
+  porque a janela fechada fica alcançável no WinUI e segurava a foto da tela. Agora as imagens são soltas ao fechar (`ReleasePictures`): cerca de 4 MB por
+  captura. Detalhes e números em `docs/CAPTURA.md`. Copiar (dez vezes): pico de 249 para 155 MB privados com a limpeza do heap depois de cada captura (`TrimMemoryLater`).
+  **Não verificado:** salvar em arquivo, o app instalado no uso real (o dono viu 340 MB com a 0.9.36, antes da limpeza), e o que ainda segura a janela (a casca
+  continua; não se achou o motivo). O repouso do app vazio é de uns 150 MB de conjunto de trabalho (53 MB privados), normal para WinUI 3 com o .NET incluído.
+- **O app fechava ao escolher o idioma do OCR nas configurações (14/12/2026, relatado pelo dono; corrigido):** a escolha recriava a própria lista enquanto
+  ela ainda a anunciava, e o WinUI encerra o programa nesse caso (`COMException` não tratada). Acontecia com qualquer idioma. **Verificado:** reproduzido num
+  perfil isolado antes da correção; depois, três trocas seguidas pela automação da tela sem fechar. **Verificado pelo dono (14/12/2026):** escolher o inglês e ler um texto em inglês.
+- **Atalhos do modo de texto da captura (14/12/2026, achado do dono; corrigido):** `Ctrl+B`, `Ctrl+I` e `Ctrl+U` só agiam com uma caixa de texto aberta, ao
+  contrário dos botões; agora valem com a ferramenta de texto escolhida. `Ctrl+Enter` passou a gravar o texto também com o foco em um botão da barra.
+  **Verificado:** com teclas reais num perfil isolado. **Verificado pelo dono (14/12/2026):** teste 24. Abrir a caixa de texto continua exigindo o mouse.
 - **Ícone do aplicativo no item do passo (27/11/2026, pedido do dono):** o passo "Abrir aplicativo" mostra o ícone do que abre, ou o desenho padrão quando não
   há (`docs/FASE3.md`). **Verificado:** testes, compilação e na tela (build local, perfil isolado, tema escuro, automação): `calc.exe`, `notepad`, um app da
   Store e o caminho de um programa mostraram o ícone; um caminho que não existe e o passo "Aguardar" ficaram com o desenho padrão. **Não verificado:** o app
@@ -490,7 +532,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1200 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1217 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

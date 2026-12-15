@@ -11,7 +11,9 @@ public class MacroRecorderTests
         return combo;
     }
 
-    private static string[] Summary(MacroRecorder r) => r.Steps().Select(StepCatalog.Summarize).ToArray();
+    // With the typed text, which these tests are about; the summaries on screen leave it out.
+    private static string[] Summary(MacroRecorder r) =>
+        r.Steps().Select(s => s.Kind == StepKind.TypeText ? "Digitar: " + s.Get("text") : StepCatalog.Summarize(s)).ToArray();
 
     [Fact]
     public void TypedCharacters_BecomeOneTextStep()

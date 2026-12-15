@@ -106,6 +106,12 @@ public sealed partial class SettingsView
     {
         string chosen = _services.Settings.Current.CaptureOcrLanguage;
         FillOcrLanguageBox(chosen);
+        ShowOcrLanguages(chosen);
+    }
+
+    /// <summary>The text under the box: what is installed and which one will be used. It does not touch the box.</summary>
+    private void ShowOcrLanguages(string chosen)
+    {
         var languages = CaptureOcr.ListLanguages(chosen);
         OcrInfo.IsOpen = false;
         if (languages.Error.Length > 0)
@@ -151,7 +157,9 @@ public sealed partial class SettingsView
     {
         if (_loading || OcrLanguageBox.SelectedItem is not ComboBoxItem { Tag: string tag }) return;
         _services.ApplySettings(s => s.CaptureOcrLanguage = tag);
-        RefreshOcrLanguages();
+        // Only the text: filling the box again here, while it is still reporting the choice, takes the program down
+        // (WinUI raises an unhandled COMException when a ComboBox loses its items inside its own SelectionChanged).
+        ShowOcrLanguages(tag);
     }
 
     private void OnRefreshOcrLanguages(object sender, RoutedEventArgs e) => RefreshOcrLanguages();

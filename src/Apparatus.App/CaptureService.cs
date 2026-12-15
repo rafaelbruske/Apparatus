@@ -187,7 +187,11 @@ public sealed class CaptureService : IDisposable
         AppLog.Info("Screen capture started");
         try
         {
-            _session = CaptureSession.Start(_services, _source, () => _session = null);
+            _session = CaptureSession.Start(_services, _source, () =>
+            {
+                _session = null;
+                TrimMemoryLater();
+            });
         }
         catch (Exception ex)
         {
@@ -195,6 +199,23 @@ public sealed class CaptureService : IDisposable
             AppLog.Error("Starting the screen capture failed", ex);
             _services.Host.ShowBalloon("Captura de tela", "Não foi possível ler a tela: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    /// A moment after a capture closes, collects and compacts the heap. The pictures of the monitors are large objects, and the runtime keeps
+    /// the space they took while nothing else asks for it (measured: about 140 MB above the 53 MB at rest after ten captures).
+    /// </summary>
+    private void TrimMemoryLater()
+    {
+        var timer = _ui.CreateTimer();
+        timer.Interval = TimeSpan.FromSeconds(2);   // after the window is gone and the picture is on the clipboard
+        timer.IsRepeating = false;
+        timer.Tick += (_, _) =>
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        };
+        timer.Start();
     }
 
     private bool _autoBusy;
@@ -391,7 +412,11 @@ public sealed class CaptureSession
         _closed = true;
         foreach (var w in _windows)
         {
-            try { w.Close(); }
+            try
+            {
+                w.ReleasePictures();
+                w.Close();
+            }
             catch (Exception ex) { AppLog.Warn("Closing a capture window failed: " + ex.Message); }
         }
         _windows.Clear();

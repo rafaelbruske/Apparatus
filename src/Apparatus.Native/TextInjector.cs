@@ -262,7 +262,7 @@ public sealed unsafe class TextInjector : IDisposable
         // copy). With no text at all (an image, copied files) there is nothing to put back: it is discarded and the snippet is pasted.
         string? previous = _clipboard.GetText();
 
-        if (!_clipboard.SetText(text.Replace("\n", "\r\n"))) return false;
+        if (!_clipboard.SetText(Core.Text.LineBreaks.ToWindows(text))) return false;
         uint ours = _clipboard.SequenceNumber;
 
         // Ctrl+V as separate steps with short pauses, and the left Ctrl key: sent as one burst, a slow target (the new Notepad) sometimes

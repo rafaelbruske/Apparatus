@@ -80,7 +80,8 @@ Ao escolher **texto**, a barra troca por: voltar, **desfazer** | negrito, itáli
 
 - **Enter quebra a linha; Ctrl+Enter** grava o texto na imagem e fecha a edição. `Esc` cancela o texto que está sendo digitado.
 - **Desfazer** tira o texto que está sendo digitado ou, se não houver, o último desenho ou texto inserido (um clique por item).
-- `Ctrl+B`, `Ctrl+I` e `Ctrl+U` também valem na digitação. A caixa de edição não mostra o sublinhado; ele aparece quando o texto é confirmado.
+- `Ctrl+B`, `Ctrl+I` e `Ctrl+U` valem com a ferramenta de texto escolhida, com ou sem caixa aberta, como os botões B, I e U. Abrir a caixa exige o
+  mouse. `Ctrl+Enter` grava o texto também com o foco em um botão da barra. A caixa de edição não mostra o sublinhado; ele aparece quando o texto é confirmado.
 - Fontes: Segoe UI, Arial, Calibri, Verdana, Georgia, Times New Roman, Courier New, Consolas, Comic Sans MS e Impact; tamanhos de 12 a 72.
   As escolhas valem só durante a captura aberta; a cor é lembrada entre capturas (`CaptureColor`).
 - `Delete`, com um texto sendo digitado, apaga letras, não o item.
@@ -227,6 +228,20 @@ Fora de propósito por ora: áudio e envio para a nuvem.
   desfoque a partir de 1 %, um botão só de OCR): compilados, com a regra da moldura testada no Core; **não vistos na tela** (o dono vai testar).
 - **Não verificado**: impressão, monitores com DPI diferente de 100 %, a tecla Print Screen sozinha com o Lightshot fechado (nos testes ele a
   segurava; foi usado `Ctrl+Alt+F8`), o instalador com o app instalado, uso apenas com teclado nas barras.
+- **Memória a cada captura (15/12/2026, relato do dono: o app foi de 270 para mais de 400 MB depois de alguns prints):** cada captura aberta deixava
+  cerca de 35 MB que não voltavam (medido num app de teste com 2 monitores de 1920 x 1080, oito capturas, em repouso por 90 s: 53 MB privados no início,
+  357 MB no fim). Uma janela de captura já fechada continua alcançável no WinUI (viva depois de uma coleta completa, conferido com uma referência fraca), e
+  com ela a foto do monitor inteiro, guardada duas vezes (os pixels e a imagem mostrada). Agora `CaptureOverlayWindow.ReleasePictures` solta os pixels e
+  esvazia a janela antes de fechá-la: depois da primeira captura (que reserva cerca de 50 MB, uma vez) cada nova fica em cerca de 4 MB; a parte gerenciada
+  volta a 2–6 MB depois da coleta. Sobram a casca da janela e o que o WinUI guarda dela.
+  **Copiar (15/12/2026, o dono instalou a 0.9.36 e o app passou de 340 MB depois de 10 capturas copiadas):** medido com seleção + `Ctrl+C`, dez vezes, num
+  app Release de teste: não cresce sem parar, mas oscila de 171 a 249 MB privados e fica em cerca de 193 MB (53 MB em repouso), porque o .NET guarda o espaço
+  dos objetos grandes (as fotos dos monitores e as cópias da renderização) enquanto ninguém o pede. Agora `CaptureService.TrimMemoryLater` coleta e compacta o
+  heap 2 s depois de fechar cada captura: dez cópias ficam entre 122 e 155 MB privados (sem passar de 155 ao fim e em repouso). O resto acima do repouso é o
+  custo único da primeira captura (janelas de tela cheia do WinUI, uns 75 MB) mais uns 2 MB por captura. **Não medido:** salvar em arquivo e o app instalado.
+- **Escala diferente de 100 % (14/12/2026):** copiar, salvar e imprimir saíam embaralhados. `RenderTargetBitmap.RenderAsync` recebe o tamanho em
+  unidades de tela e aplica a escala por cima; o código passava pixels. Agora pede em unidades de tela, lê o tamanho que saiu de fato e, se o
+  arredondamento errar por um pixel, ajusta (`PictureSize.Fit`, no Core). A 100 % o pedido é o mesmo de antes. O dono conferiu na tela em 14/12/2026.
 
 ### Como testar sem atrapalhar
 

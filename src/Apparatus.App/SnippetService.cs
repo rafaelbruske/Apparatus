@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using Apparatus.Core;
 using Apparatus.Core.Snippets;
+using Apparatus.Core.Text;
 using Apparatus.Native;
 using Microsoft.UI.Dispatching;
 
@@ -359,7 +360,7 @@ public sealed class SnippetService : IDisposable
                 var rendered = template.Render(SnippetContext.Create(template.UsesClipboard ? _injector.Clipboard.GetText() : null), values);
                 if (copyOnly)
                 {
-                    CopyOnUiThread(rendered.Text.Replace("\n", "\r\n"), $"Copying '{title}' failed", done);
+                    CopyOnUiThread(LineBreaks.ToWindows(rendered.Text), $"Copying '{title}' failed", done);
                     return;
                 }
                 RestoreFocus(target);
@@ -376,8 +377,12 @@ public sealed class SnippetService : IDisposable
         await done.Task.ConfigureAwait(false);
     }
 
-    /// <summary>Types or pastes literal text (no variables are interpreted), or copies it with <paramref name="copyOnly"/>.</summary>
-    public Task InsertPlainAsync(string text, nint target = 0, bool copyOnly = false)
+    /// <summary>
+    /// Types or pastes literal text (no variables are interpreted), or copies it with <paramref name="copyOnly"/>. Typing a long text into
+    /// the new Notepad loses characters (a path came out as "C:\Test\..." with "Users\" gone), so what has to arrive whole asks for
+    /// <see cref="InsertMode.Paste"/>.
+    /// </summary>
+    public Task InsertPlainAsync(string text, nint target = 0, bool copyOnly = false, InsertMode mode = InsertMode.Auto)
     {
         if (target == 0) target = KeyTranslator.ForegroundWindow();
         var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -387,12 +392,12 @@ public sealed class SnippetService : IDisposable
             {
                 if (copyOnly)
                 {
-                    CopyOnUiThread(text.Replace("\n", "\r\n"), "Copying text failed", done);
+                    CopyOnUiThread(LineBreaks.ToWindows(text), "Copying text failed", done);
                     return;
                 }
                 RestoreFocus(target);
                 TextInjector.WaitForModifiersReleased(400);
-                Insert(new RenderedSnippet(text.Replace("\r\n", "\n"), 0), InsertMode.Auto);
+                Insert(new RenderedSnippet(text.Replace("\r\n", "\n"), 0), mode);
                 done.SetResult();
             }
             catch (Exception ex)

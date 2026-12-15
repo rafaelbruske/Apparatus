@@ -242,7 +242,8 @@ public sealed partial class LauncherWindow : Window
         await RunSearchAsync(SearchBox.Text);
     }
 
-    private async Task RunSearchAsync(string text, int keepSelection = -1)
+    /// <param name="keepKey">The result to select again after the search, wherever it ended up (an index would land on another one when the order changed).</param>
+    private async Task RunSearchAsync(string text, int keepSelection = -1, string? keepKey = null)
     {
         _searchCts?.Cancel();
         var cts = _searchCts = new CancellationTokenSource();
@@ -259,7 +260,8 @@ public sealed partial class LauncherWindow : Window
             var results = await _services.Search.SearchAsync(text, _services.Settings.Current.MaxResults, cts.Token);
             if (cts.IsCancellationRequested) return;
             ShowResults(results);
-            if (keepSelection >= 0 && Items.Count > 0) ResultsList.SelectedIndex = Math.Min(keepSelection, Items.Count - 1);
+            if (keepKey is not null && Items.FirstOrDefault(i => i.Result.Key == keepKey) is { } kept) ResultsList.SelectedItem = kept;
+            else if (keepSelection >= 0 && Items.Count > 0) ResultsList.SelectedIndex = Math.Min(keepSelection, Items.Count - 1);
         }
         catch (OperationCanceledException)
         {
@@ -301,7 +303,7 @@ public sealed partial class LauncherWindow : Window
     private void UpdateHints()
     {
         var selected = (ResultsList.SelectedItem as ResultItemViewModel)?.Result;
-        string star = selected is null ? "" : selected.Kind == Core.Search.ResultKind.Clipboard ? "     Ctrl+D Fixar"
+        string star = selected is null ? "" : selected.Kind == Core.Search.ResultKind.Clipboard ? (selected.Favorite ? "     Ctrl+D Desafixar" : "     Ctrl+D Fixar")
             : Core.Storage.UsageStore.CanFavorite(selected) ? (selected.Favorite ? "     Ctrl+D Desafixar" : "     Ctrl+D Favoritar") : "";
         if (selected is not null && Core.Start.StartLayoutStore.CanPin(selected))
             star += _services.StartLayout.IsPinned(selected.Key) ? "     Ctrl+P Tirar do Iniciar" : "     Ctrl+P Fixar no Iniciar";
@@ -437,7 +439,7 @@ public sealed partial class LauncherWindow : Window
         {
             // Clipboard entries are pinned inside the history (so they survive its clean-ups), not in the favorites list.
             _services.ClipboardHost?.TogglePin(long.Parse(vm.Result.Payload));
-            _ = RunSearchAsync(SearchBox.Text, keepSelection: index);
+            _ = RunSearchAsync(SearchBox.Text, keepSelection: index, keepKey: vm.Result.Key);   // a pinned entry moves to the top
             return;
         }
         if (!Core.Storage.UsageStore.CanFavorite(vm.Result)) return;

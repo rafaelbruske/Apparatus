@@ -62,7 +62,7 @@ public sealed partial class CaptureOverlayWindow : Window
     private readonly RectD _bounds;               // the whole window, in DIPs
     private readonly double _scale;               // physical pixels per DIP
     private readonly int _pixelWidth, _pixelHeight;
-    private readonly byte[] _pixels;              // the picture as grabbed, without drawings (what the text is read from)
+    private byte[] _pixels;              // the picture as grabbed, without drawings (what the text is read from)
 
     private readonly CursorGrid _root = new() { Background = new SolidColorBrush(Colors.Black), IsTabStop = true };
     private readonly Grid _stage = new();
@@ -165,6 +165,22 @@ public sealed partial class CaptureOverlayWindow : Window
     }
 
     public MonitorInfoData Monitor => _monitor;
+
+    /// <summary>
+    /// Lets go of the pictures just before the window closes. A closed WinUI window stays reachable for the rest of the run (measured: still
+    /// alive after a full collection), and with it the picture of the whole monitor, held twice (the grabbed pixels and the bitmap on show):
+    /// about 17 MB per monitor at 1920 x 1080, lost with every capture.
+    /// </summary>
+    public void ReleasePictures()
+    {
+        _pixels = Array.Empty<byte>();
+        _loupeImage.Source = null;
+        _ink.Children.Clear();
+        _stage.Children.Clear();
+        _chrome.Children.Clear();
+        _root.Children.Clear();
+        Content = null;
+    }
 
     public bool HasSelection => !_selection.IsEmpty;
 
@@ -300,6 +316,7 @@ public sealed partial class CaptureOverlayWindow : Window
             EndItemDrag();
         };
         _root.KeyDown += OnKeyDown;
+        _root.PreviewKeyDown += OnPreviewKeyDown;
         UpdateChrome();
     }
 
@@ -1091,12 +1108,10 @@ public sealed partial class CaptureOverlayWindow : Window
         StyleBox(box);
         Canvas.SetLeft(box, at.X);
         Canvas.SetTop(box, at.Y);
-        // Enter is a line break now, so finishing needs Ctrl+Enter. The preview event comes before the box handles the key itself.
+        // The preview event comes before the box handles the key itself.
         box.PreviewKeyDown += (_, e) =>
         {
-            bool ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-            if (e.Key == VirtualKey.Enter && ctrl) { CommitText(); e.Handled = true; }
-            else if (e.Key == VirtualKey.Escape) { CancelText(); e.Handled = true; }
+            if (e.Key == VirtualKey.Escape) { CancelText(); e.Handled = true; }
         };
         _textBox = box;
         _ink.Children.Add(box);
@@ -1139,10 +1154,26 @@ public sealed partial class CaptureOverlayWindow : Window
 
     // --------------------------------------------------------------- keys
 
+    private static bool CtrlIsDown =>
+        InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
+
+    /// <summary>
+    /// Enter is a line break in the text being typed, so finishing it needs Ctrl+Enter. It is taken on the way down to whoever has the
+    /// keyboard: a button of the bar, reached with Tab, would take the Enter for itself.
+    /// </summary>
+    private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key != VirtualKey.Enter || _textBox is null || !CtrlIsDown) return;
+        CommitText();
+        e.Handled = true;
+    }
+
     private async void OnKeyDown(object sender, KeyRoutedEventArgs e)
     {
-        bool ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
-        if (ctrl && _textBox is not null && (e.Key == VirtualKey.B || e.Key == VirtualKey.I || e.Key == VirtualKey.U))
+        bool ctrl = CtrlIsDown;
+        // Like the B, I and U buttons, these also set the style of the text still to be written.
+        bool writing = _textBox is not null || _tool == AnnotationTool.Text;
+        if (ctrl && writing && (e.Key == VirtualKey.B || e.Key == VirtualKey.I || e.Key == VirtualKey.U))
         {
             e.Handled = true;
             var button = e.Key == VirtualKey.B ? _boldButton : e.Key == VirtualKey.I ? _italicButton : _underlineButton;
@@ -1150,7 +1181,7 @@ public sealed partial class CaptureOverlayWindow : Window
             if (e.Key == VirtualKey.B) _bold = button.IsChecked == true;
             else if (e.Key == VirtualKey.I) _italic = button.IsChecked == true;
             else _underline = button.IsChecked == true;
-            ApplyTextStyle();
+            if (_textBox is not null) ApplyTextStyle();   // without a box the focus stays where Tab left it
             return;
         }
         if (e.Key == VirtualKey.Escape)
@@ -1198,8 +1229,12 @@ public sealed partial class CaptureOverlayWindow : Window
     {
         CommitText();
         var bitmap = new RenderTargetBitmap();
-        await bitmap.RenderAsync(_stage, _pixelWidth, _pixelHeight);
-        return CropSelection((await bitmap.GetPixelsAsync()).ToArray());
+        // The size is asked for in view units and the screen's scale comes on top of it: asking for the pixels, 1920 × 1080 at 150%
+        // drew 2880 × 1620, which read as 1920 wide came out as interleaved copies. What was really drawn is then brought to the
+        // screen's size, since rounding the view units can miss by a pixel.
+        await bitmap.RenderAsync(_stage, (int)Math.Round(_bounds.Width), (int)Math.Round(_bounds.Height));
+        var drawn = (await bitmap.GetPixelsAsync()).ToArray();
+        return CropSelection(PictureSize.Fit(drawn, bitmap.PixelWidth, bitmap.PixelHeight, _pixelWidth, _pixelHeight));
     }
 
     /// <summary>The selected part of a picture of the whole monitor (<paramref name="all"/>, BGRA, at the screen's resolution).</summary>

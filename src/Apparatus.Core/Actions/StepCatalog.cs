@@ -207,7 +207,9 @@ public static class StepCatalog
             StepKind.RunCommand => "Comando: " + FirstLine(step.Get("command")),
             StepKind.RunPowerShell => "PowerShell: " + FirstLine(step.Get("script")),
             StepKind.SendKeys => "Teclas: " + step.Get("keys"),
-            StepKind.TypeText => "Digitar: " + FirstLine(step.Get("text")),
+            // Never the text itself: summaries are read in the launcher and in lists, in plain sight and in screenshots, and what a
+            // macro types may be a password. The editor shows it, in the step's own field.
+            StepKind.TypeText => "Digitar texto",
             StepKind.InsertSnippet => "Snippet: " + step.Get("snippet"),
             StepKind.OpenLauncher => step.Get("query").Length > 0 ? $"Abrir o launcher com “{step.Get("query")}”" : "Abrir o launcher",
             StepKind.Wait => $"Aguardar {step.Get("ms", "0")} ms",
