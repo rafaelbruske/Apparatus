@@ -65,13 +65,13 @@ public sealed partial class SettingsView : UserControl
     /// <summary>The pages of the settings, in the order of the side bar. Each is a group of cards of the long page this used to be.</summary>
     public static readonly IReadOnlyList<string> PageIds = new[]
     {
-        "general", "search", "backup", "about", "aboutapp", "snippets", "clipboard", "capture", "extensions", "start", "assistant", "windows",
+        "general", "search", "backup", "about", "aboutapp", "snippets", "clipboard", "capture", "extensions", "notch", "start", "assistant", "windows",
     };
 
     private static readonly Dictionary<string, string> PageTitles = new()
     {
         ["general"] = "Geral", ["search"] = "Pesquisa", ["backup"] = "Backup e sincronização", ["about"] = "Atualizações e dados",
-        ["aboutapp"] = "Sobre", ["snippets"] = "Snippets", ["clipboard"] = "Área de transferência", ["capture"] = "Captura de tela", ["extensions"] = "Extensões", ["start"] = "Menu Iniciar do Apparatus",
+        ["aboutapp"] = "Sobre", ["snippets"] = "Snippets", ["clipboard"] = "Área de transferência", ["capture"] = "Captura de tela", ["extensions"] = "Extensões", ["notch"] = "Notch", ["start"] = "Menu Iniciar do Apparatus",
         ["assistant"] = "Assistente de IA", ["windows"] = "Windows",
     };
 
@@ -287,6 +287,7 @@ public sealed partial class SettingsView : UserControl
         LoadPhase4();
         LoadAssistant();
         LoadStart();
+        LoadNotch();
         LoadBackup();
         LoadUpdates();
         LoadAbout();

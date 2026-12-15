@@ -107,6 +107,9 @@ public sealed class AppServices : IDisposable
     /// <summary>The Start menu; set once the UI thread exists.</summary>
     public StartMenuService? StartHost { get; set; }
 
+    /// <summary>The panel that comes down from the top edge of the screen.</summary>
+    public NotchService? NotchHost { get; set; }
+
     public MessageHost Host { get; }
     public SettingsStore Settings { get; }
     public UsageStore Usage { get; }
@@ -348,6 +351,7 @@ public sealed class AppServices : IDisposable
     public void Dispose()
     {
         _rescanTimer.Dispose();
+        NotchHost?.Dispose();
         StartHost?.Dispose();
         Sync.Dispose();
         ClipboardHost?.Dispose();

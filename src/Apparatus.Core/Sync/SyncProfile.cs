@@ -92,6 +92,14 @@ public static class SyncProfiles
             (nameof(AppSettings.ClipboardRetentionDays), "Dias guardados"),
             (nameof(AppSettings.ClipboardExcludedProcesses), "Programas não registrados"),
         }),
+        new("notch", "Notch", new[]
+        {
+            (nameof(AppSettings.NotchEnabled), "Notch ligado"),
+            (nameof(AppSettings.NotchOpenDelayMs), "Tempo para abrir"),
+            (nameof(AppSettings.NotchZoneWidth), "Largura da faixa"),
+            (nameof(AppSettings.NotchScreens), "Telas"),
+            (nameof(AppSettings.NotchPages), "Cartões"),
+        }),
         new("assistant", "Assistente de IA", new[]
         {
             (nameof(AppSettings.AssistantProvider), "Provedor"),

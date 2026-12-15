@@ -756,6 +756,83 @@
 
             </StackPanel>
 
+            <StackPanel x:Name="Page_notch" Spacing="8">
+            <!-- notch -->
+            <TextBlock Text="Notch: o painel que desce do topo da tela" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <Border
+                Padding="16"
+                CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+                <StackPanel Spacing="14">
+                    <ToggleSwitch
+                        x:Name="NotchSwitch"
+                        Header="Mostrar o notch quando o mouse parar no topo da tela"
+                        OnContent="Ativado"
+                        OffContent="Desativado"
+                        Toggled="OnNotchToggled" />
+                    <TextBlock
+                        Text="Leve o ponteiro até a borda de cima, no meio da tela, e deixe-o parado por um instante: o painel desce com atalhos e informações. Ele recolhe quando o ponteiro se afasta. Não aparece com o botão do mouse apertado (por exemplo, ao arrastar uma janela) nem enquanto um jogo, um vídeo ou uma apresentação ocupa a tela toda."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="16">
+                        <NumberBox
+                            x:Name="NotchDelayBox"
+                            Header="Tempo parado para abrir (ms)"
+                            Minimum="150"
+                            Maximum="3000"
+                            SmallChange="50"
+                            LargeChange="250"
+                            SpinButtonPlacementMode="Inline"
+                            Width="190"
+                            ValueChanged="OnNotchNumberChanged" />
+                        <NumberBox
+                            x:Name="NotchZoneBox"
+                            Header="Largura da faixa no topo (px)"
+                            Minimum="120"
+                            Maximum="1200"
+                            SmallChange="20"
+                            LargeChange="100"
+                            SpinButtonPlacementMode="Inline"
+                            Width="200"
+                            ValueChanged="OnNotchNumberChanged" />
+                        <ComboBox x:Name="NotchScreensBox" Header="Telas" MinWidth="170" SelectionChanged="OnNotchScreensChanged">
+                            <ComboBoxItem Content="Todas as telas" Tag="all" />
+                            <ComboBoxItem Content="Só a tela principal" Tag="primary" />
+                        </ComboBox>
+                    </StackPanel>
+                    <Button Content="Mostrar por alguns segundos" Click="OnNotchPreview" />
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Cartões do notch" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <Border
+                Padding="16"
+                CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <TextBlock
+                        Text="Cada página tem uma grade de 8 colunas por até 3 linhas. Os cartões ocupam o primeiro espaço livre, na ordem da lista; mudar o tamanho de um cartão pode empurrar os seguintes. Dá para passar de página com a roda do mouse ou clicando nos pontos do painel."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <StackPanel x:Name="NotchCardsHost" Spacing="6" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Name="NotchAddBox" Header="Novo cartão" MinWidth="240" />
+                        <Button Content="Adicionar" VerticalAlignment="Bottom" Click="OnNotchAddCard" />
+                        <Button Content="Nova página" VerticalAlignment="Bottom" Click="OnNotchAddPage" />
+                        <Button Content="Restaurar o padrão" VerticalAlignment="Bottom" Click="OnNotchRestore" />
+                    </StackPanel>
+                    <TextBlock x:Name="NotchCardsStatus" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+                </StackPanel>
+            </Border>
+
+            </StackPanel>
+
             <StackPanel x:Name="Page_windows" Spacing="8">
             <!-- classic context menu -->
             <TextBlock Text="Menu de contexto do Windows" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
