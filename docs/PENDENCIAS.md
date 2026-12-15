@@ -319,18 +319,55 @@ Pendências do módulo (atualizado em 25/11/2026):
   em notificações. Agora abre Configurações → Atualizações e dados. **Verificado:** num perfil isolado, enviando ao app a mensagem que o Windows
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
-- **Ideia: um "notch" com widgets no topo da tela (11/12/2026, do dono; só anotada, não começar por ora):** ao encostar o mouse no centro da borda
+- **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Falta:** editar arrastando os cartões
+  dentro do painel (hoje a edição é pela lista em Configurações → Notch; "Nova página" vazia some se o próximo cartão couber na página 1);
+  cartões de notas e de tarefas; métricas do PC e previsão do tempo (abaixo); mover um cartão de uma página para outra; verificar o que a lista
+  "Não verificado" de `NOTCH.md` aponta (mídia tocando, ação do usuário, segunda tela e DPI, jogo em tela cheia, memória). A curva de baixo é uma região
+  sem suavização; se incomodar, o caminho é transparência por pixel, bem mais trabalho. **Registro original da ideia:**
+- **Ideia original do "notch" (11/12/2026, do dono; ampliada em 15/12/2026):** ao encostar o mouse no centro da borda
   superior e deixá-lo cerca de meio segundo, um painel desce com animação, parecido com a barra que o Windows mostra ali ao arrastar uma janela.
   Nele ficariam widgets, informações e funções.
   - **Como faria:** o app observa a posição do mouse, sem janela invisível no topo (os cliques ali continuam normais); o painel recolhe quando o
     mouse sai.
   - **Cuidados:** não abrir sem querer (as abas do navegador ficam no topo: reagir só na borda, numa faixa estreita, e cancelar se houver clique),
     não abrir com o botão do mouse pressionado (para não brigar com a barra do Windows) nem em tela cheia (jogos, vídeos, apresentações).
-  - **A testar primeiro:** o formato de notch, com as curvas junto à borda, exige transparência, mais trabalhosa no WinUI 3; um painel de cantos
-    arredondados é o caminho simples.
-  - **Conteúdo possível:** o que está tocando, com play/pause e volume; atalhos para ações, snippets e captura; últimos itens da área de
-    transferência; relógio, calendário e timer; uma "prateleira" para soltar arquivos e arrastá-los depois para outro lugar.
-  - **Primeira versão sugerida:** só o notch com a mídia e os atalhos, desligado por padrão.
+  - **Formato (decisão do dono, 15/12/2026):** as bordas podem ser feitas da melhor forma que o WinUI 3 suportar. O caminho realista é um painel
+    escuro de cantos inferiores arredondados; o WinUI 3 não faz janela de forma livre com borda suave, então os cantos podem ficar um pouco
+    serrilhados. O notch de verdade, com curvas junto à borda, exigiria transparência por pixel e bem mais trabalho; fica fora.
+  - **Conceito visual (duas imagens do dono, 15/12/2026):** painel com cartões arredondados numa grade, em **páginas** (pontinhos no canto inferior
+    direito) e com um **lápis** no canto inferior esquerdo para editar. Há cartões pequenos (só ícone), largos (ícone e texto) e grandes (relógio
+    analógico, mídia, timer, área de transferência). **Os ícones e as funções das imagens são só exemplos visuais.** Exemplos mostrados: timer de
+    25:00, mídia (capa, faixa, progresso, anterior/pausa/próxima), área de transferência, anotações rápidas, atalhos (captura, conta-gotas, seleção,
+    desenho, configurações, foguete), relógio analógico, lista de tarefas, espaço livre em disco, data, contador, microfone, imagens e calculadora.
+    **Fora do escopo, por decisão do dono:** o cartão do café ("sempre acordado"), o link com o celular (Phone Link, que também não oferece integração
+    a terceiros) e o QR code.
+  - **Conteúdo possível:** o que está tocando, com play/pause e volume (pela API de mídia do Windows, que funciona com Spotify, navegador e outros);
+    atalhos para ações, snippets e captura; últimos itens da área de transferência; relógio, calendário, timer, anotações e tarefas; espaço em disco;
+    uma "prateleira" para soltar arquivos e arrastá-los depois para outro lugar.
+  - **Personalização (pedido do dono):** um grupo próprio nas configurações, para ligar e desligar o notch, ajustar a faixa da borda (largura e
+    tempo), o monitor e a aparência, e escolher os cartões, a ordem, o tamanho (1×1, 2×1, 2×2) e as páginas. O layout fica no `settings.json`, por
+    computador. A lógica do layout vai para o `Apparatus.Core`, com testes. Modo de edição (arrastar e redimensionar cartões) é trabalho médio.
+  - **Ideia futura: métricas do PC (do dono, 15/12/2026):**
+    - **CPU, memória, disco e rede:** fácil, com os contadores do Windows (os mesmos do Gerenciador de Tarefas); só atualizar com o painel aberto,
+      para não pesar. **GPU (uso):** viável, com os contadores "GPU Engine". **Temperatura da GPU NVIDIA:** fácil, pela biblioteca da NVIDIA que vem
+      com o driver, sem administrador.
+    - **Temperatura da CPU e demais sensores (decisão do dono, 15/12/2026): usar o pacote LibreHardwareMonitor, não o HWiNFO64.** O Windows não
+      expõe a temperatura de forma confiável, e o dono escolheu embutir o LibreHardwareMonitor (biblioteca `LibreHardwareMonitorLib`). A integração com
+      o HWiNFO64 (memória compartilhada e reinício automático a cada 12 horas) **foi descartada**. A decidir ao implementar: a leitura de vários sensores
+      exige administrador e um driver, e o Apparatus roda sem elevação; o caminho provável é um processo auxiliar elevado, que pede a permissão do
+      Windows e só roda com o recurso ligado, ou aceitar só os sensores que a biblioteca lê sem administrador. A licença do pacote (MPL 2.0) e a
+      dependência entram em `THIRD-PARTY-NOTICES.md` e em `third-party-licenses.json` (e o instalador já tem ~80 MB: medir o acréscimo).
+    - **HWMonitor (CPUID):** não tem integração pública para outros programas; não é viável.
+  - **Ideia futura: previsão do tempo (do dono, 15/12/2026):** viável e fácil. O Open-Meteo é gratuito e não pede chave, e converte o nome da cidade em
+    coordenadas. Seria opcional, ligado pelo usuário, com aviso de que a cidade é enviada a um serviço externo (como no assistente), e guardaria a
+    resposta por uns 30 minutos.
+  - **Riscos a medir num protótipo, antes do resto:** (1) a animação de descer, animando a altura da janela, sem travar; (2) abrir sem tirar o foco do
+    que o usuário faz (sem ativar a janela, só ativar ao clicar, por exemplo, nas anotações); (3) a memória: o app está em cerca de 200 MB e uma
+    janela WinUI não se libera por completo, então o painel seria criado uma vez, só com o notch ligado, e reutilizado; o custo real só sai da medição;
+    (4) a convivência com a barra de encaixe do Windows 11 e com vários monitores.
+  - **Ordem sugerida:** (1) protótipo do painel (formato, animação, gatilho, memória); (2) núcleo: layout, páginas, grupo nas configurações e
+    widgets simples, com a mídia e os atalhos primeiro e desligado por padrão; (3) o resto dos widgets e o modo de edição; (4) métricas (CPU, memória, disco, rede e GPU) e,
+    depois, as temperaturas e demais sensores com o LibreHardwareMonitor; (5) previsão do tempo.
 - **Captura: selecionar uma janela com um clique (10/12/2026, a pedido do dono; feito):** detalhes em `docs/CAPTURA.md`. **Não feito:** capturar o
   conteúdo de uma janela coberta por outra e juntar uma janela que passa de um monitor para o outro.
 - **Extensões pela tela: incluídas, criar, compartilhar e importar (10/12/2026, a pedido do dono; feito):** detalhes em `docs/EXTENSOES.md`; a lógica
@@ -545,7 +582,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1231 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1323 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

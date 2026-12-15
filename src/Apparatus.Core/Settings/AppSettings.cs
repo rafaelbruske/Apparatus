@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Apparatus.Core.Notch;
 
 namespace Apparatus.Core.Settings;
 
@@ -162,6 +163,23 @@ public sealed class AppSettings
 
     /// <summary>Hotkey of the automatic capture, which saves straight into <see cref="CaptureSaveFolder"/>.</summary>
     public string CaptureQuickHotkey { get; set; } = "Shift+PrintScreen";
+
+    // ---- Notch: a panel of widgets that comes down from the top edge of the screen
+
+    /// <summary>Opt-in: it watches where the pointer rests, so it starts switched off.</summary>
+    public bool NotchEnabled { get; set; }
+
+    /// <summary>How long the pointer has to rest on the top edge before the panel comes down (see <see cref="NotchOptions"/> for the limits).</summary>
+    public int NotchOpenDelayMs { get; set; } = 500;
+
+    /// <summary>Width of the strip at the middle of the top edge that opens the panel, in device-independent pixels.</summary>
+    public int NotchZoneWidth { get; set; } = 320;
+
+    /// <summary>"all" (the top edge of any screen) or "primary".</summary>
+    public string NotchScreens { get; set; } = "all";
+
+    /// <summary>The cards of the notch, page by page.</summary>
+    public List<NotchPage> NotchPages { get; set; } = NotchLayout.CreateDefault();
 
     public string DefaultSearchEngine { get; set; } = "g";
 

@@ -54,6 +54,7 @@ public sealed partial class SettingsWindow : Window
         new("Área de transferência", "\uE8C8", "clipboard"),
         new("Captura de tela", "\uE722", "capture"),
         new("Extensões", "\uE7B8", "extensions"),
+        new("Notch", "\uE7C4", "notch"),
 
         new("Menu Iniciar", null, null),
         new("Menu Iniciar do Apparatus", "\uE80F", "start"),

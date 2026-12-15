@@ -65,6 +65,9 @@ public partial class App : Application
             else if (_args.Contains("--start", StringComparer.OrdinalIgnoreCase)) start.Show();
         });
 
+        _services.NotchHost = new NotchService(_services, _ui);
+        if (_args.Contains("--notch", StringComparer.OrdinalIgnoreCase)) _ui.TryEnqueue(() => _services.NotchHost.ShowPinned());
+
         _host.TrayMenuProvider = BuildTrayMenu;
         _host.TrayClicked += () => _launcher.ShowLauncher();
         _host.TrayCommand += OnTrayCommand;
