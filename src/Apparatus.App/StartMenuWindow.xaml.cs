@@ -55,7 +55,7 @@ public sealed partial class StartMenuWindow : Window
         InitializeComponent();
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        _icons = new IconCache(DispatcherQueue);
+        _icons = new IconCache(DispatcherQueue, () => WindowHelpers.GetScale(_hwnd));
         PinnedList.ItemsSource = _pinned;
         ResultsList.ItemsSource = _results;
         AllAppsList.ItemsSource = _allApps;
@@ -493,7 +493,7 @@ public sealed partial class StartMenuWindow : Window
     {
         try
         {
-            if (await _icons.GetAsync(key) is { } source)
+            if (await _icons.GetAsync(key, 16) is { } source)
                 item.Icon = new ImageIcon { Source = source, Width = 16, Height = 16 };
         }
         catch (Exception ex)
@@ -541,7 +541,7 @@ public sealed partial class StartMenuWindow : Window
     {
         try
         {
-            var image = await _icons.GetAsync(key);
+            var image = await _icons.GetAsync(key, 28);
             if (image is not null) vm.Icon = image;
         }
         catch (Exception ex)

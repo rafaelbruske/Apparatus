@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Apparatus.Core.Icons;
 
 namespace Apparatus.Native;
 
@@ -114,6 +115,7 @@ public static class ShellIcons
         bool anyAlpha = false;
         for (int i = 3; i < pixels.Length; i += 4) if (pixels[i] != 0) { anyAlpha = true; break; }
         if (!anyAlpha) for (int i = 3; i < pixels.Length; i += 4) pixels[i] = 0xFF;
+        IconAlpha.EnsurePremultiplied(pixels);
 
         return new IconBitmap(bmp.bmWidth, bmp.bmHeight, pixels);
     }
