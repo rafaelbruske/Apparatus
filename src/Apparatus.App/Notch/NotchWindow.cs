@@ -21,7 +21,7 @@ namespace Apparatus.App;
 /// The panel that comes down from the top edge of the screen. It is created once and reused (a closed WinUI window is never really
 /// gone), never takes the focus, and slides in from above the screen so only the part inside the screen is ever visible.
 /// </summary>
-public sealed class NotchWindow : Window
+public sealed partial class NotchWindow : Window
 {
     public const double CellDip = 84, GapDip = 8, PadDip = 16, FooterDip = 36, RadiusDip = 22;
 
@@ -34,6 +34,7 @@ public sealed class NotchWindow : Window
     private readonly Grid _pageHost = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Vertical, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private Storyboard? _pageSlide;
+    private Grid? _footer;
     private readonly TextBlock _hint = new()
     {
         FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
@@ -43,6 +44,7 @@ public sealed class NotchWindow : Window
     private readonly List<List<NotchCardView>> _views = new();
     private readonly List<Grid> _pages = new();
     private int _page, _rows = 1;
+    private int _heldRows;   // after an edit the panel keeps its height until it closes, so the buttons stay under the pointer
     private bool _firstShow = true;
     private int _width, _height, _fromY, _toY;
     private readonly Stopwatch _clock = new();
@@ -77,6 +79,7 @@ public sealed class NotchWindow : Window
 
         _root.PointerWheelChanged += (_, e) =>
         {
+            if (_drag is not null || _catalog is not null) return;
             int delta = e.GetCurrentPoint(_root).Properties.MouseWheelDelta;
             if (delta != 0) ShowPage(_page + (delta < 0 ? 1 : -1));
         };
@@ -90,21 +93,26 @@ public sealed class NotchWindow : Window
     public static double HeightDipFor(int rows) => PadDip + rows * CellDip + (rows - 1) * GapDip + 8 + FooterDip;
 
     /// <summary>The size of the open panel in device pixels at a scale. The panel is as tall as the tallest page, so paging does not resize it.</summary>
-    public (int Width, int Height) SizePx(double scale) => ((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDipFor(_rows) * scale));
+    public (int Width, int Height) SizePx(double scale) => ((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDipFor(Math.Max(_rows, _heldRows)) * scale));
 
     // ------------------------------------------------------------------------ content
 
     /// <summary>Builds the pages again from the layout; keeps the page the user was on when it still exists.</summary>
     public void Rebuild(IReadOnlyList<NotchPage> pages)
     {
+        // The hint line is used again by the next footer, and an element cannot be in two: the old footer lets go of it first. Taking the
+        // footer out of the panel is not enough.
+        _footer?.Children.Clear();
         _root.Children.Clear();
         _pageHost.Children.Clear();
         _views.Clear();
         _pages.Clear();
-        _rows = Math.Max(1, pages.Max(p => NotchLayout.RowsUsed(p)));
+        _items.Clear();
+        _rows = _editor is null ? Math.Max(1, pages.Max(p => NotchLayout.RowsUsed(p))) : NotchLayout.MaxRows;
 
         foreach (var page in pages)
         {
+            var items = new List<EditItem>();
             var grid = new Grid { ColumnSpacing = GapDip, RowSpacing = GapDip, Visibility = Visibility.Collapsed };
             for (int c = 0; c < NotchLayout.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CellDip) });
             for (int r = 0; r < _rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
@@ -122,7 +130,14 @@ public sealed class NotchWindow : Window
                 view.Element.SetValue(Grid.RowSpanProperty, p.Rows);
                 grid.Children.Add(view.Element);
                 views.Add(view);
+
+                if (_editor is null) continue;
+                var layer = BuildEditLayer(_pages.Count, page.Cards[i]);
+                At(layer, p);
+                grid.Children.Add(layer);
+                items.Add(new EditItem(page.Cards[i], view.Element, layer));
             }
+            _items.Add(items);
             _views.Add(views);
             _pages.Add(grid);
             _pageHost.Children.Add(grid);
@@ -145,38 +160,64 @@ public sealed class NotchWindow : Window
 
     private Grid BuildFooter(int pageCount)
     {
-        var edit = FooterButton("\uE70F", "Editar o notch", "Abre as configurações do notch, onde ficam as páginas e os cartões.");
+        BuildDots(pageCount);
+        // The hint sits between the buttons, in the middle of the bottom strip.
+        _hint.MaxWidth = _editor is null ? 560 : 430;
+        ShowHint(null, null);
+        var footer = _editor is null ? BuildNormalFooter() : BuildEditFooter();
+        Grid.SetRow(footer, 1);
+        return _footer = footer;
+    }
+
+    private Grid BuildNormalFooter()
+    {
+        var edit = FooterButton("\uE70F", "Editar o notch", "Arraste, remova e adicione cartões aqui mesmo.");
         edit.Margin = new Thickness(PadDip - 6, 0, 0, 4);
         edit.HorizontalAlignment = HorizontalAlignment.Left;
-        edit.Click += (_, _) => _owner.OpenSettings();
+        edit.Click += (_, _) => Later(_owner.BeginEdit);
 
         var gear = FooterButton("\uE713", "Configurações do notch", "Abre as configurações do Apparatus já no grupo Notch.");
         gear.Margin = new Thickness(0, 0, PadDip - 6, 4);
         gear.HorizontalAlignment = HorizontalAlignment.Right;
         gear.Click += (_, _) => _owner.OpenSettings();
 
-        // The page dots are stacked down the left edge, beside the cards, because the pages slide up and down.
+        var footer = new Grid();
+        footer.Children.Add(edit);
+        footer.Children.Add(gear);
+        footer.Children.Add(_hint);
+        return footer;
+    }
+
+    /// <summary>
+    /// The page dots are stacked down the left edge, beside the cards, because the pages slide up and down. While editing they are also
+    /// where a card is dropped to go to another page, with one more for a new page.
+    /// </summary>
+    private void BuildDots(int pageCount)
+    {
         _dots.Children.Clear();
         _dots.Margin = new Thickness(1, PadDip, 0, 0);
-        for (int i = 0; i < pageCount && pageCount > 1; i++)
+        for (int i = 0; i < pageCount && (pageCount > 1 || _editor is not null); i++)
         {
             int index = i;
             var dot = new Microsoft.UI.Xaml.Shapes.Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Colors.White), Opacity = 0.3 };
             var hit = new Border { Child = dot, Padding = new Thickness(3), Background = new SolidColorBrush(Colors.Transparent) };
             hit.Tapped += (_, _) => ShowPage(index);
-            hit.PointerEntered += (_, _) => ShowHint($"Página {index + 1}", $"Vai para a página {index + 1} de {pageCount}. A roda do mouse também troca de página.");
+            string about = _editor is null
+                ? $"Vai para a página {index + 1} de {pageCount}. A roda do mouse também troca de página."
+                : "Solte um cartão aqui para levá-lo a esta página.";
+            hit.PointerEntered += (_, _) => ShowHint($"Página {index + 1}", about);
             hit.PointerExited += (_, _) => ShowHint(null, null);
             _dots.Children.Add(hit);
         }
 
-        // The hint sits between the two buttons, in the middle of the bottom strip.
-        _hint.Inlines.Clear();
-        var footer = new Grid();
-        footer.Children.Add(edit);
-        footer.Children.Add(gear);
-        footer.Children.Add(_hint);
-        Grid.SetRow(footer, 1);
-        return footer;
+        if (_editor is null || pageCount >= NotchLayout.MaxPages) return;
+        var plus = new Border
+        {
+            Child = new FontIcon { Glyph = "\uE710", FontSize = 8, Opacity = 0.3 }, Padding = new Thickness(3), Background = new SolidColorBrush(Colors.Transparent),
+        };
+        plus.PointerEntered += (_, _) => ShowHint("Página nova", "Solte um cartão aqui para levá-lo a uma página nova.");
+        plus.PointerExited += (_, _) => ShowHint(null, null);
+        _dots.Children.Add(plus);
     }
 
     private Button FooterButton(string glyph, string title, string summary)
@@ -197,7 +238,11 @@ public sealed class NotchWindow : Window
     public void ShowHint(string? title, string? summary)
     {
         _hint.Inlines.Clear();
-        if (string.IsNullOrEmpty(title)) return;
+        if (string.IsNullOrEmpty(title))
+        {
+            if (_editor is null) return;
+            (title, summary) = ("Editando", "Arraste um cartão para mudar de lugar.");
+        }
         _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (!string.IsNullOrEmpty(summary)) _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + summary, Foreground = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)) });
     }
@@ -207,8 +252,7 @@ public sealed class NotchWindow : Window
         if (_pages.Count == 0) return;
         int old = _page;
         _page = Math.Clamp(index, 0, _pages.Count - 1);
-        for (int i = 0; i < _dots.Children.Count; i++)
-            ((Microsoft.UI.Xaml.Shapes.Ellipse)((Border)_dots.Children[i]).Child).Opacity = i == _page ? 0.95 : 0.3;
+        HighlightDot(-1);
 
         // A change in the middle of another one: the earlier slide ends where it is, then this one starts from the settled state.
         _pageSlide?.Stop();
@@ -270,6 +314,7 @@ public sealed class NotchWindow : Window
     /// <summary>Slides the panel down from the top edge of a screen. <paramref name="screen"/> is that screen's bounds in device pixels.</summary>
     public void Present(RectD screen, double scale)
     {
+        if (!IsShown) _heldRows = 0;
         var (w, h) = SizePx(scale);
         _width = w;
         _height = h;
@@ -348,6 +393,8 @@ public sealed class NotchWindow : Window
 
     private void TickLive()
     {
+        // Released outside the panel: a window that never takes the focus may not be told.
+        if (_drag is not null && !NotchNative.IsPrimaryButtonDown()) EndDrag(null);
         var now = DateTime.Now;
         if (_page < _views.Count) foreach (var v in _views[_page]) v.Tick(now);
         if (Environment.TickCount64 - _lastSlow >= 1000) _ = RefreshSlowAsync();

@@ -319,9 +319,11 @@ Pendências do módulo (atualizado em 25/11/2026):
   em notificações. Agora abre Configurações → Atualizações e dados. **Verificado:** num perfil isolado, enviando ao app a mensagem que o Windows
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
-- **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Falta:** editar arrastando os cartões
-  dentro do painel, pelo **lápis** do canto (decisão do dono, 15/12/2026: remover, trocar de lugar etc., **só se for viável**; hoje o lápis e a engrenagem abrem Configurações → Notch e a edição é pela lista; "Nova página" vazia some se o próximo cartão couber na página 1);
-  cartões de notas e de tarefas; métricas do PC e previsão do tempo (abaixo); mover um cartão de uma página para outra; verificar o que a lista
+- **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Edição pelo lápis:** protótipo feito em 16/12/2026
+  (arrastar, mudar de página, tamanho, remover, adicionar, concluir e cancelar). Falta nele: escolher a unidade do cartão de disco; reordenar e apagar
+  páginas; cancelar sozinho se o notch for desligado durante a edição; e a página Configurações → Notch, aberta ao mesmo tempo, não se atualiza e a
+  próxima mudança feita nela parte da lista antiga. Na lista das configurações, "Nova página" vazia some se o próximo cartão couber na página 1.
+  **Falta também:** cartões de notas e de tarefas; métricas do PC e previsão do tempo (abaixo); verificar o que a lista
   "Não verificado" de `NOTCH.md` aponta (mídia tocando, ação do usuário, segunda tela e DPI, jogo em tela cheia, memória). A curva de baixo é uma região
   sem suavização; se incomodar, o caminho é transparência por pixel, bem mais trabalho. **Registro original da ideia:**
 - **Ideia original do "notch" (11/12/2026, do dono; ampliada em 15/12/2026):** ao encostar o mouse no centro da borda
@@ -582,7 +584,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1323 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1335 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

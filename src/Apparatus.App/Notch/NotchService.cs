@@ -21,6 +21,7 @@ public sealed class NotchService : IDisposable
     private NotchWindow? _window;
     private bool _dirty = true;
     private bool _pinned;
+    private bool _editing;   // the panel stays, and the saved pages are not reloaded under the edit
     private RectD _screen;
     private double _scale = 1;
 
@@ -59,6 +60,7 @@ public sealed class NotchService : IDisposable
     {
         var s = Services.Settings.Current;
         _dirty = true;
+        if (_editing) return;
         if (_window is { IsShown: true } && _pinned) _window.Rebuild(NotchLayout.Normalize(s.NotchPages));
         if (s.NotchEnabled || _pinned)
         {
@@ -161,6 +163,7 @@ public sealed class NotchService : IDisposable
     /// <summary>Test aid (<c>--notch</c>): shows the panel on the primary screen and keeps it there, without the pointer.</summary>
     public void ShowPinned()
     {
+        if (_editing) return;
         _pinned = true;
         _poll.Start();
         var main = Monitors().FirstOrDefault(m => m.IsPrimary) ?? Monitors()[0];
@@ -176,7 +179,7 @@ public sealed class NotchService : IDisposable
     public void Preview()
     {
         ShowPinned();
-        After(TimeSpan.FromSeconds(6), () => { if (_pinned) Close(); });
+        After(TimeSpan.FromSeconds(6), () => { if (_pinned && !_editing) Close(); });
     }
 
     // ------------------------------------------------------------------------ what the cards ask for
@@ -225,6 +228,28 @@ public sealed class NotchService : IDisposable
     {
         Close();
         Services.ShowSettings?.Invoke("notch");
+    }
+
+    /// <summary>The pencil: the open panel turns into its own editor and stays put until the user finishes.</summary>
+    public void BeginEdit()
+    {
+        if (_editing || _window is not { IsShown: true }) return;
+        _editing = true;
+        _pinned = true;
+        _window.BeginEdit(NotchLayout.Normalize(Services.Settings.Current.NotchPages));
+    }
+
+    public void FinishEdit(bool save)
+    {
+        if (!_editing || _window is null) return;
+        var pages = save ? _window.EditedPages : NotchLayout.Normalize(Services.Settings.Current.NotchPages);
+        _editing = false;
+        _pinned = false;
+        if (save) Services.ApplySettings(s => s.NotchPages = pages);
+        _window.EndEdit(pages);
+        // Back to normal: it closes when the pointer leaves, or right away when the notch is off (opened by the settings page).
+        if (Services.Settings.Current.NotchEnabled) _trigger.MarkOpen();
+        else Close();
     }
 
     /// <summary>Closes the panel and makes the pointer leave the strip before it can open again.</summary>

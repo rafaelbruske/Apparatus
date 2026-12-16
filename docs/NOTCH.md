@@ -14,7 +14,7 @@ Painel que desce do centro da borda de cima da tela quando o mouse para ali, com
 4. Clicar num cartão **não tira o foco** do programa em uso: o painel nunca é ativado.
 5. O painel tem **páginas**, indicadas por **pontinhos empilhados na lateral esquerda**; a roda do mouse (para baixo avança) ou o clique nos
    pontinhos troca de página, com a página nova subindo de baixo (e descendo de cima ao voltar). No canto de baixo à esquerda fica o **lápis** e no
-   canto de baixo à direita a **engrenagem**; os dois abrem Configurações → Notch (o lápis será o modo de edição dentro do painel, quando existir).
+   canto de baixo à direita a **engrenagem**. O lápis liga o **modo de edição** (abaixo); a engrenagem abre Configurações → Notch.
 6. **Dicas:** ao passar o mouse sobre um botão ou cartão, o nome (em negrito) e uma frase sobre o que ele faz aparecem na **faixa central de baixo**
    do painel, em vez de uma dica flutuante. Por isso os cartões pequenos (busca, captura) mostram só o ícone.
 
@@ -33,6 +33,20 @@ Grade de 8 colunas por até 3 linhas por página, até 5 páginas. Cada tipo ace
 | Espaço em disco | Livre e total de uma unidade. |
 | Busca, Captura de tela, Configurações | Atalhos para o lançador, a captura e as configurações (o cartão "Configurações" não vem mais no padrão: a engrenagem do canto o substitui). |
 | Uma das suas ações | Roda uma ação salva (guardada pelo identificador da ação, o mesmo em todos os computadores). |
+
+### Modo de edição (lápis), protótipo de 16/12/2026
+
+O próprio painel vira o editor: os cartões param de funcionar, ganham contorno tracejado e uma alça, e o painel fica aberto até a pessoa terminar.
+
+- **Arrastar** um cartão muda o lugar dele na ordem; os outros se ajeitam enquanto se arrasta, e uma moldura na cor de destaque mostra onde ele cai.
+- **Soltar numa bolinha** da lateral leva o cartão para aquela página; o **+** abaixo delas cria uma página.
+- **×** remove; o botão no canto de baixo passa para o próximo tamanho que o tipo aceita e que cabe na página.
+- **Adicionar** abre o catálogo dentro do painel (para "Uma das suas ações", depois se escolhe a ação; o disco entra como `C:`).
+- **Concluir** salva; **Cancelar** descarta tudo. Depois de qualquer um dos dois o painel mantém a altura da edição até fechar, para os botões não
+  saírem de baixo do ponteiro.
+
+Os cartões continuam sem posição fixa: cada um ocupa o primeiro espaço livre, na ordem. Por isso não dá para deixar buracos, e um lugar pedido que
+nenhuma ordem alcança deixa o cartão onde estava.
 
 ### Configurações → Notch
 
@@ -53,8 +67,23 @@ computadores (Backup e sincronização).
   ativação** (`WS_EX_NOACTIVATE`) e fora da barra de tarefas e do Alt+Tab. A animação desliza a janela de cima da tela para dentro dela, de modo
   que só a parte dentro da tela aparece. O arredondamento de baixo é uma região (`SetWindowRgn`): o Windows não tem janela de forma livre com
   borda suave, então a curva **não tem suavização** (ver `PENDENCIAS.md`).
+- **Edição:** `NotchEditor` (Core, com testes) trabalha numa cópia das páginas e garante que todo cartão continue com lugar (tirar ou reordenar pode
+  deixar um sem espaço, pela regra do primeiro espaço livre). A camada de edição fica em `NotchWindow.Edit.cs`.
+  - **Arraste com eventos de ponteiro**, não com `GridView`: a reordenação dele só vale para itens de tamanho uniforme, e o `ItemsRepeater` não traz
+    arraste. Uma ideia avaliada em 16/12/2026 sugeria um dos dois; o resto dela (editar no próprio painel, ×, "Adicionar", prévia, "Concluir") foi seguido.
+  - **Catálogo dentro do painel**, não num popup: a janela nunca é ativada.
 - **Mídia:** `Windows.Media.Control` (sem pacote novo), consultada só com o painel aberto.
 - Teste: `Apparatus.exe --notch` mostra o painel e o mantém na tela principal, sem depender do ponteiro.
+
+## Verificação do modo de edição (16/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
+
+- **Visto na tela:** o lápis liga a edição; arrastar um cartão reordena, com a moldura de destino; trocar o tamanho; remover; abrir o catálogo e
+  adicionar um contador; levar um cartão à segunda página pela bolinha; **Concluir** grava em `settings.json` e **Cancelar** não grava.
+- **Defeito achado e corrigido nesse teste:** reconstruir o painel já montado derrubava o app (o texto da dica ainda pertencia ao rodapé antigo). Na
+  versão anterior o mesmo caminho era o de abrir o notch depois de mudar uma configuração.
+- **Não verificado:** adicionar "Uma das suas ações" e disco; a bolinha **+**; soltar fora do painel; cartões de mídia e de área de transferência
+  durante a edição; "Mostrar por alguns segundos" seguido do lápis; a data no cartão 2×1 depois de diminuir a letra; segunda tela e DPI acima de
+  100 %; o app instalado.
 
 ## Como foi verificado (15/12/2026, perfil isolado)
 

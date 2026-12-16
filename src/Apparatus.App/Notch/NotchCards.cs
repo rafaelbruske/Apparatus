@@ -163,7 +163,7 @@ public sealed class DateCardView : NotchCardView
     public DateCardView(NotchService owner, NotchCard card) : base(owner, card)
     {
         _top = Text("", 11, opacity: 0.7);
-        _middle = Text("", card.Cols >= 2 ? 22 : 28, bold: true);
+        _middle = Text("", card.Cols >= 2 ? 18 : 28, bold: true);   // "30 de setembro" has to fit the wide card
         _bottom = Text("", 11, opacity: 0.7);
         var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
         stack.Children.Add(_top);
