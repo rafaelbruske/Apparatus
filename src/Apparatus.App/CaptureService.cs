@@ -350,6 +350,30 @@ public sealed class CaptureSession
         return session;
     }
 
+    /// <summary>Enough for any real capture: past this the log would only be filled.</summary>
+    private const int MaxPressLines = 40;
+
+    private readonly long _openedAt = Environment.TickCount64;
+    private long _lastPressEndedAt;
+    private int _presses;
+
+    /// <summary>One line per press on the overlay, so that a report of clicks not taking can be checked against what arrived.</summary>
+    public void LogPress(string what, GestureTrace trace, GestureEnd end, string result)
+    {
+        long now = Environment.TickCount64;
+        // A press a few milliseconds after the one before it is not a person's: a mouse button that bounces does that.
+        string since = _lastPressEndedAt == 0 ? "" : $", {trace.StartMs - _lastPressEndedAt} ms after the previous press";
+        _lastPressEndedAt = now;
+        LogPress($"{what}: {trace.Describe(end, now)}{since} -> {result}", end != GestureEnd.Released);
+    }
+
+    public void LogPress(string line, bool unusual = false)
+    {
+        if (++_presses > MaxPressLines) return;
+        if (unusual) AppLog.Warn(line);
+        else AppLog.Info(line);
+    }
+
     /// <summary>Only one monitor can hold a selection: the others drop theirs.</summary>
     public void SelectionStartedOn(CaptureOverlayWindow owner)
     {
@@ -420,6 +444,7 @@ public sealed class CaptureSession
             catch (Exception ex) { AppLog.Warn("Closing a capture window failed: " + ex.Message); }
         }
         _windows.Clear();
+        AppLog.Info($"Screen capture closed after {Environment.TickCount64 - _openedAt} ms, {_presses} presses on the picture");
         _onClosed();
     }
 }

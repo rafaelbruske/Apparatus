@@ -72,6 +72,17 @@ public static class SelectionGeometry
 {
     public const double MinSize = 8;
 
+    /// <summary>Below this, in either direction, what was dragged is not an area (DIPs).</summary>
+    public const double MinDrag = 4;
+
+    public static bool IsArea(RectD dragged) => dragged.Width >= MinDrag && dragged.Height >= MinDrag;
+
+    /// <summary>
+    /// What a press and release outside any selection leaves selected. Until an area was dragged it is still a click, which takes what
+    /// was offered (the window under the pointer, or nothing), even if the hand moved a few pixels in one direction.
+    /// </summary>
+    public static RectD Released(RectD dragged, RectD offered) => IsArea(dragged) ? dragged : offered;
+
     /// <summary>Which handle (or the inside) is under the point. <paramref name="grab"/> is the reach of a handle around its position.</summary>
     public static SelectionHandle HitTest(RectD sel, double x, double y, double grab)
     {
