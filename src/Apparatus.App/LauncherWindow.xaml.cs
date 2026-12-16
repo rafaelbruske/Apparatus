@@ -45,7 +45,7 @@ public sealed partial class LauncherWindow : Window
         InitializeComponent();
 
         _hwnd = WindowNative.GetWindowHandle(this);
-        _icons = new IconCache(DispatcherQueue);
+        _icons = new IconCache(DispatcherQueue, () => WindowHelpers.GetScale(_hwnd));
 
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.SetBorderAndTitleBar(false, false);
@@ -324,7 +324,7 @@ public sealed partial class LauncherWindow : Window
     {
         try
         {
-            var image = await _icons.GetAsync(key);
+            var image = await _icons.GetAsync(key, 32);
             if (image is not null) vm.Icon = image;
         }
         catch (Exception ex)

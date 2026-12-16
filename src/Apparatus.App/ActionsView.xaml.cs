@@ -116,7 +116,7 @@ public sealed partial class ActionsView : UserControl
         InitializeComponent();
         AvailabilityHost.Children.Add(_availability);
         _availability.Changed += () => OnEdited(_availability, _availability);
-        _icons = new IconCache(DispatcherQueue);
+        _icons = new IconCache(DispatcherQueue, () => XamlRoot?.RasterizationScale ?? 1);
         Steps.CollectionChanged += (_, e) =>
         {
             foreach (StepListItem item in e.NewItems?.OfType<StepListItem>() ?? Enumerable.Empty<StepListItem>()) _ = UpdateStepIconAsync(item);
@@ -711,7 +711,7 @@ public sealed partial class ActionsView : UserControl
             }
             var apps = _services.Apps.All;
             string? key = await Task.Run(() => StepIcons.KeyFor(apps, target, File.Exists, ProgramFolders()));
-            var image = key is null ? null : await _icons.GetAsync(key);
+            var image = key is null ? null : await _icons.GetAsync(key, 24);
             if (item.IconTarget == target) item.Icon = image;   // if the target changed meanwhile, the later reading wins
         }
         catch (Exception ex)
@@ -877,7 +877,7 @@ public sealed partial class ActionsView : UserControl
         if (item.Choice.IconKey is not { } key) return;
         try
         {
-            if (await _icons.GetAsync(key) is { } image) item.Icon = image;
+            if (await _icons.GetAsync(key, 24) is { } image) item.Icon = image;
         }
         catch (Exception ex)
         {

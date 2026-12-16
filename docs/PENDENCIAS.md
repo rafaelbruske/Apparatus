@@ -536,9 +536,16 @@ Pendências do módulo (atualizado em 25/11/2026):
   outro e por que reiniciar resolveu. Se voltar, ler as linhas `Capture press` do registro: apertos a poucos milissegundos um do outro apontam para o
   botão do mouse; muitas "side changes" com um salto grande, para posição errada do ponteiro; menos apertos registrados do que cliques dados, para os
   cliques não chegarem à janela. O relato foi com o build de teste do notch: ao voltar à branch `notch`, registrar também se ele estava aberto.
+- **Ícones serrilhados no launcher (16/12/2026, relatado pelo dono; corrigido):** duas causas. (1) O shell devolve parte dos ícones com a cor sem
+  multiplicar pela transparência (147 de 192 apps medidos), e o `WriteableBitmap` espera multiplicada: as bordas saíam claras e irregulares. Agora o
+  `IconAlpha` (Core, com testes) converte só os que vêm assim. (2) Todos eram pedidos em 48 px e reduzidos ao desenhar; o `IconCache` agora pede o
+  tamanho desenhado (32 no launcher, 28 e 16 no menu Iniciar, 24 nas ações) vezes a escala do monitor. **Verificado** (16/12/2026, 100 %, perfil
+  isolado): os 192 apps vêm no tamanho pedido e com a transparência certa em 16, 24, 28, 32, 42 e 48 px; no launcher, a mesma busca antes e depois
+  mostrou bordas limpas; o dono confirmou a correção no 0.9.34-teste.9 instalado. **Não verificado:** o menu Iniciar e a tela de Ações na tela, escala acima de 100 %, telas com escalas diferentes (a lista
+  fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1227 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1231 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
