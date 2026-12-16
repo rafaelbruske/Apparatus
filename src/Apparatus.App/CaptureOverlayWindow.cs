@@ -49,7 +49,6 @@ public sealed partial class CaptureOverlayWindow : Window
     private const double GrabDip = 7, HandleDip = 9, StrokeDip = 3, MarkerDip = 18, BarGap = 8;
 
     /// <summary>A press that moves less than this in both directions is a click, not a drag.</summary>
-    private const double ClickDip = 4;
 
     private static readonly string[] Palette =
     {
@@ -129,6 +128,11 @@ public sealed partial class CaptureOverlayWindow : Window
     private TextBox? _textBox;
     private bool _closing;
     private bool _busy;
+    private bool _released;                         // the pictures were let go: the window is closing
+    private GestureTrace? _trace;                   // the press in progress, for the log
+    private string _traceWhat = "";
+    private uint _pointerId;
+    private Point _lastPoint;
 
     public CaptureOverlayWindow(CaptureSession session, MonitorInfoData monitor, CapturedFrame frame, IReadOnlyList<ScreenWindow> screenWindows, string colorHex)
     {
@@ -173,6 +177,8 @@ public sealed partial class CaptureOverlayWindow : Window
     /// </summary>
     public void ReleasePictures()
     {
+        _released = true;
+        _pointerDown = false;
         _pixels = Array.Empty<byte>();
         _loupeImage.Source = null;
         _ink.Children.Clear();
@@ -308,13 +314,12 @@ public sealed partial class CaptureOverlayWindow : Window
         _root.Children.Add(_stage);
         _root.Children.Add(_chrome);
         _root.PointerPressed += OnPointerPressed;
-        _root.PointerMoved += OnPointerMoved;
+        _root.PointerMoved += OnPointerMovedByWindows;
         _root.PointerReleased += OnPointerReleased;
-        _root.PointerCaptureLost += (_, _) =>
-        {
-            _pointerDown = false;
-            EndItemDrag();
-        };
+        // Windows may end a press in these ways instead of with a release (another window taking the focus, for one). The gesture ends
+        // the same: dropping it lost the click, and left the area half drawn.
+        _root.PointerCaptureLost += (_, _) => FinishGesture(GestureEnd.CaptureLost);
+        _root.PointerCanceled += (_, _) => FinishGesture(GestureEnd.Canceled);
         _root.KeyDown += OnKeyDown;
         _root.PreviewKeyDown += OnPreviewKeyDown;
         UpdateChrome();
@@ -626,8 +631,8 @@ public sealed partial class CaptureOverlayWindow : Window
 
     private void UpdateChrome()
     {
-        // A press that has not moved yet is still a click on the window being offered.
-        bool offering = !_pick.IsEmpty && _selection.Width < ClickDip && _selection.Height < ClickDip;
+        // Until an area is dragged the press is still a click on the window being offered.
+        bool offering = !_pick.IsEmpty && !SelectionGeometry.IsArea(_selection);
         bool has = !offering && !_selection.IsEmpty;
         var lit = offering ? _pick : _selection;      // what is shown undimmed, with its size
         var full = new RectangleGeometry { Rect = new Rect(0, 0, _bounds.Width, _bounds.Height) };
@@ -747,6 +752,7 @@ public sealed partial class CaptureOverlayWindow : Window
             return;
         }
         if (!point.Properties.IsLeftButtonPressed) return;
+        FinishGesture(GestureEnd.Interrupted);   // nothing to do unless the previous press never ended
         HideColorCard();
 
         // A click outside a text being typed finishes it first.
@@ -759,6 +765,7 @@ public sealed partial class CaptureOverlayWindow : Window
         if (handle == SelectionHandle.None && _session.AnnotatingWindow is not null)
         {
             _missedPress = true;   // the focus goes back to the area when the button comes up
+            _session.LogPress($"Capture press on screen {_monitor.Index} at {p.X:0},{p.Y:0}: ignored, a drawing tool is chosen");
             return;
         }
 
@@ -766,28 +773,36 @@ public sealed partial class CaptureOverlayWindow : Window
         _pointerDown = true;
         _dragStart = p;
         _selectionAtDragStart = _selection;
+        _pointerId = e.Pointer.PointerId;
+        _lastPoint = p;
+        _trace = new GestureTrace(p.X, p.Y, Environment.TickCount64);
+        _traceWhat = $"Capture press on screen {_monitor.Index} at {p.X:0},{p.Y:0} ({e.Pointer.PointerDeviceType}";
 
         // The frame of something already drawn: it is taken to another place, whatever the tool.
         if (item is not null)
         {
+            _traceWhat += ", moves a drawing)";
             BeginItemDrag(item);
             return;
         }
 
         if (handle is not (SelectionHandle.None or SelectionHandle.Inside))
         {
+            _traceWhat += $", resizes by {handle})";
             _dragHandle = handle;   // only without a tool: see CanResize
             return;
         }
 
         if (handle == SelectionHandle.Inside && _tool != AnnotationTool.None)
         {
+            _traceWhat += $", draws with {_tool})";
             BeginDraw(p);
             return;
         }
 
         if (handle == SelectionHandle.Inside)
         {
+            _traceWhat += ", moves the area)";
             _dragHandle = SelectionHandle.Inside;   // move
             return;
         }
@@ -796,11 +811,35 @@ public sealed partial class CaptureOverlayWindow : Window
         // with one, it only drops it.
         OfferWindowAt(p);
         _session.SelectionStartedOn(this);
+        _traceWhat += (_selectionAtDragStart.IsEmpty ? ", new area" : ", new area over another")
+            + (_pick.IsEmpty ? ", no window offered)" : $", window {_pick.Width:0}x{_pick.Height:0} offered)");
         _selecting = true;
         _dragHandle = SelectionHandle.None;
         _anchor = p;
         _selection = default;
         UpdateChrome();
+    }
+
+    private void OnPointerMovedByWindows(object sender, PointerRoutedEventArgs e)
+    {
+        if (_pointerDown)
+        {
+            var point = e.GetCurrentPoint(_root);
+            // With the button already up the release will not come: end here, or the area would keep following the mouse.
+            if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Mouse && !point.Properties.IsLeftButtonPressed)
+            {
+                FinishGesture(GestureEnd.ReleaseNotReported);
+                return;
+            }
+            Follow(point.Position, e.Pointer.PointerId);
+        }
+        OnPointerMoved(sender, e);
+    }
+
+    private void Follow(Point p, uint pointerId)
+    {
+        _lastPoint = p;
+        _trace?.Move(p.X, p.Y, Environment.TickCount64, pointerId != _pointerId);
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -844,7 +883,7 @@ public sealed partial class CaptureOverlayWindow : Window
         if (_selecting)
         {
             _selection = RectD.FromCorners(_anchor.X, _anchor.Y, p.X, p.Y).ClampTo(_bounds);
-            if (_selection.Width >= ClickDip || _selection.Height >= ClickDip) _pick = default;   // dragging: the user draws their own
+            if (SelectionGeometry.IsArea(_selection)) _pick = default;   // dragging: the user draws their own
             UpdateChrome();
             return;
         }
@@ -875,28 +914,46 @@ public sealed partial class CaptureOverlayWindow : Window
         }
         if (!_pointerDown) return;
         OnPointerMoved(sender, e);   // the last position counts even if no move event came before the release
+        Follow(e.GetCurrentPoint(_root).Position, e.Pointer.PointerId);
+        FinishGesture(GestureEnd.Released);
+        _root.ReleasePointerCapture(e.Pointer);   // after finishing: the "capture lost" it raises finds no gesture open
+    }
+
+    /// <summary>Ends the press in progress, however Windows told it. Does nothing when there is none.</summary>
+    private void FinishGesture(GestureEnd end)
+    {
+        if (!_pointerDown || _released) return;
         _pointerDown = false;
         EndItemDrag();
-        _root.ReleasePointerCapture(e.Pointer);
 
         if (_drawing is not null)
         {
             EndDraw();
+            LogGesture(end);
             return;
         }
 
         if (_selecting)
         {
             _selecting = false;
-            if (!_pick.IsEmpty) _selection = _pick;   // a click on the highlighted window
-            else if (_selection.Width < ClickDip || _selection.Height < ClickDip) _selection = default;
+            _selection = SelectionGeometry.Released(_selection, _pick);   // a click takes the highlighted window
             _pick = default;
         }
         _dragHandle = SelectionHandle.None;
         UpdateChrome();
-        var position = e.GetCurrentPoint(_root).Position;
-        UpdateCursor(position);
-        OfferWindowAt(position);
+        UpdateCursor(_lastPoint);
+        LogGesture(end);
+        OfferWindowAt(_lastPoint);
+    }
+
+    private void LogGesture(GestureEnd end)
+    {
+        if (_trace is not { } trace) return;
+        _trace = null;
+        string result = _selection.IsEmpty ? "nothing selected" : $"area {_selection.Width:0}x{_selection.Height:0}";
+        // Which program was in front says who took the pointer, when something did.
+        string front = end == GestureEnd.Released ? "" : $" (in front: {KeyTranslator.ForegroundProcessName()})";
+        _session.LogPress(_traceWhat, trace, end, result + front);
     }
 
     /// <summary>With an annotation tool chosen the selection keeps its size: no handles, and its border is there to draw on.</summary>

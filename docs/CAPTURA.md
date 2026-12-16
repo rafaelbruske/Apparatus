@@ -10,7 +10,8 @@ planejado (veja o fim deste arquivo).
 2. Antes de escolher a área, **a janela sob o mouse aparece destacada** (clara, com contorno azul e o tamanho): **um clique a seleciona
    inteira**. A barra de tarefas também vale, e um clique na área de trabalho seleciona o monitor todo. Pega o que está na tela: se algo cobre
    parte da janela, sai junto; de uma janela que passa para outro monitor, só a parte deste.
-   Arrastar escolhe uma área livre. Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. **Com uma ferramenta de anotação escolhida, a área
+   Arrastar escolhe uma área livre (vira área quando passa de 4 px **nos dois sentidos**; antes disso ainda é um clique, mesmo que a mão tenha
+   andado um pouco para um lado). Arrastar pelas bordas e cantos ajusta; arrastar por dentro move. **Com uma ferramenta de anotação escolhida, a área
    fica fixa:** os quadradinhos somem, dá para desenhar rente à borda e um clique fora da área, neste monitor ou no outro, não faz nada (se um texto
    estava sendo digitado, ele é gravado). Desmarcar a ferramenta (ou "Voltar", no modo de texto) devolve o redimensionamento e a escolha de uma área
    nova. Para escolher e para desenhar, o ponteiro é uma
@@ -173,6 +174,14 @@ Decisões de implementação:
   na tela. **Não reativar essa linha** sem medir de novo. A causa foi isolada por medição num programa fora do Apparatus; o motivo interno do Windows,
   do WinUI ou do driver não é conhecido, e só foi visto neste PC (Windows 11 26300, AMD RX 9070 XT, 3440×1440 a 160 Hz).
 - **Foco do mouse**: o `PointerReleased` aplica a última posição antes de encerrar, porque movimentos rápidos podem não gerar eventos intermediários.
+- **Fim do gesto** (16/12/2026): o Windows pode encerrar um aperto do botão sem avisar que ele foi solto (captura do ponteiro perdida ou cancelada, ou um
+  movimento que já chega com o botão solto). Todos esses caminhos terminam o gesto como se o botão tivesse sido solto (`FinishGesture`): antes, o clique
+  se perdia.
+- **O que vai para o registro** (16/12/2026): uma linha por aperto sobre a imagem, com monitor, posição, o que estava fazendo (área nova e janela
+  oferecida, mover, redimensionar, desenhar), como terminou, duração, quantos movimentos, o maior salto entre dois deles e em quanto tempo, quantas vezes o
+  ponteiro cruzou o ponto de partida e o intervalo desde o aperto anterior; quando não termina pelo caminho normal, a linha é um aviso (`WARN`) e diz o
+  programa que estava na frente. No fechamento, a duração e o número de apertos. Só posições, tamanhos e nome de processo: nada do conteúdo da tela.
+  No máximo 40 linhas por captura.
 - Anotações são elementos XAML recortados pela seleção. Mover um desenho é deslocar o elemento (`TranslateTransform`); mover um desfoque é gerá-lo de
   novo a partir do que está embaixo, em pixels inteiros arredondados para fora, para não sobrar uma linha legível na borda.
 
@@ -242,6 +251,11 @@ Fora de propósito por ora: áudio e envio para a nuvem.
 - **Escala diferente de 100 % (14/12/2026):** copiar, salvar e imprimir saíam embaralhados. `RenderTargetBitmap.RenderAsync` recebe o tamanho em
   unidades de tela e aplica a escala por cima; o código passava pixels. Agora pede em unidades de tela, lê o tamanho que saiu de fato e, se o
   arredondamento errar por um pixel, ajusta (`PictureSize.Fit`, no Core). A 100 % o pedido é o mesmo de antes. O dono conferiu na tela em 14/12/2026.
+- **Clique que se perdia (16/12/2026;** build local, perfil isolado, 2 monitores de 1920×1080 a 100 %, mouse automatizado sobre uma janela de teste,
+  conferido pelo registro): clique simples e clique com 10 px de tremida para o lado selecionaram a janela (586×393); arrasto de 300×200 deu essa área; os
+  gestos terminaram por `Released`, sem avisos. Outra janela trazida à frente com o botão apertado **não** tirou a captura do ponteiro. **Não verificado:**
+  os fins por captura perdida, cancelada, botão solto sem aviso e aperto sobre aperto (não consegui provocá-los), o segundo monitor, caneta ou toque e o
+  app instalado.
 
 ### Como testar sem atrapalhar
 

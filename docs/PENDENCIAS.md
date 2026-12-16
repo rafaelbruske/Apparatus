@@ -530,9 +530,15 @@ Pendências do módulo (atualizado em 25/11/2026):
 - Arrastar de resultados de pesquisa ou da lista "Todos os aplicativos" direto para uma seção do menu (hoje: botão direito ou `Ctrl+P`).
 - Ajustes da barra de tarefas que versões recentes do Windows protegem (Widgets, tamanho): o cartão avisa quando o valor não é mantido.
 - Os avisos de compilação `PInvoke004` do CsWin32 e `CA1416` (`GetDpiForWindow`) em `Apparatus.Native` são antigos e inofensivos.
+- **Captura: clique que não seleciona e seleção pulando de lado (relato do dono, 16/12/2026).** Sumiu ao reiniciar o app; o registro da época só tinha
+  "Screen capture started". **Corrigido por leitura do código** (não reproduzido): o clique em que a mão andava 4 px ou mais só num sentido não
+  selecionava nada, e o gesto encerrado pelo Windows sem o aviso de botão solto era descartado. **Sem explicação:** a seleção pulando de um lado para o
+  outro e por que reiniciar resolveu. Se voltar, ler as linhas `Capture press` do registro: apertos a poucos milissegundos um do outro apontam para o
+  botão do mouse; muitas "side changes" com um salto grande, para posição errada do ponteiro; menos apertos registrados do que cliques dados, para os
+  cliques não chegarem à janela. O relato foi com o build de teste do notch: ao voltar à branch `notch`, registrar também se ele estava aberto.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1217 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1227 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
