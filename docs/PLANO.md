@@ -71,7 +71,7 @@ Status: **Fase 0 concluída** ([resultados](FASE0-RESULTADOS.md)); **Fase 1 conc
 | **5. Start A1** | Menu próprio e ajustes por registro | Win abre o menu próprio, sem regressão |
 | **6. Opcionais** | AppBar (A2), gravação de macros, sincronização | À parte |
 | **Captura de tela** | Seleção de área com anotações (que podem ser movidas), desfoque de senhas, conta-gotas, OCR com escolha de idioma, captura automática (monitor focado ou todos), PNG/JPEG, ajuste do Print Screen do Windows com desfazer exato | Veja [CAPTURA.md](CAPTURA.md). Próximo: gravação de tela (monitor inteiro ou janela de um app) |
-| **Notch** | Painel que desce do centro da borda de cima da tela com cartões (timer, mídia, área de transferência, relógio, data, contador, disco, atalhos e ações), em páginas, personalizável | Veja [NOTCH.md](NOTCH.md). Próximo: arrastar para editar, métricas do PC e previsão do tempo |
+| **Notch** | Painel que desce do centro da borda de cima da tela com cartões (timer, mídia, área de transferência, relógio, data, contador, disco, atalhos e ações), em páginas, personalizável | Veja [NOTCH.md](NOTCH.md). Edição no próprio painel pelo lápis (protótipo). Próximo: métricas do PC e previsão do tempo |
 
 ## 6. Riscos
 
