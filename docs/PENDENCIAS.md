@@ -572,7 +572,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   selecionava nada, e o gesto encerrado pelo Windows sem o aviso de botão solto era descartado. **Sem explicação:** a seleção pulando de um lado para o
   outro e por que reiniciar resolveu. Se voltar, ler as linhas `Capture press` do registro: apertos a poucos milissegundos um do outro apontam para o
   botão do mouse; muitas "side changes" com um salto grande, para posição errada do ponteiro; menos apertos registrados do que cliques dados, para os
-  cliques não chegarem à janela. O relato foi com o build de teste do notch: ao voltar à branch `notch`, registrar também se ele estava aberto.
+  cliques não chegarem à janela. O relato foi com o build de teste do notch: o registro diz se ele estava aberto no início da captura e em cada aperto.
 - **Ícones serrilhados no launcher (16/12/2026, relatado pelo dono; corrigido):** duas causas. (1) O shell devolve parte dos ícones com a cor sem
   multiplicar pela transparência (147 de 192 apps medidos), e o `WriteableBitmap` espera multiplicada: as bordas saíam claras e irregulares. Agora o
   `IconAlpha` (Core, com testes) converte só os que vêm assim. (2) Todos eram pedidos em 48 px e reduzidos ao desenhar; o `IconCache` agora pede o

@@ -313,7 +313,11 @@ public sealed class NotchWindow : Window
         _live.Stop();
         _hiding = false;
         ShowHint(null, null);
-        if (IsShown) AppWindow.Hide();
+        if (IsShown)
+        {
+            AppWindow.Hide();
+            AppLog.Info("Notch: hidden");
+        }
         IsShown = false;
     }
 

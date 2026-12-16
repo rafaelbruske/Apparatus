@@ -178,13 +178,17 @@ public sealed class CaptureService : IDisposable
         return $"{spec} já está em uso por outro aplicativo.{(who.Length > 0 ? who : " Escolha outro atalho.")}";
     }
 
+    /// <summary>The notch stays on top of everything, in the same process: a report about the capture has to say what it was doing.</summary>
+    internal static string NotchState(AppServices services) =>
+        services.NotchHost?.IsOpen == true ? "open" : services.Settings.Current.NotchEnabled ? "closed" : "off";
+
     // ------------------------------------------------------------ capturing
 
     /// <summary>Freezes every monitor and opens the selection windows. Ignored while one capture is already open.</summary>
     public void StartCapture()
     {
         if (_session is not null) return;
-        AppLog.Info("Screen capture started");
+        AppLog.Info($"Screen capture started (notch {NotchState(_services)})");
         try
         {
             _session = CaptureSession.Start(_services, _source, () =>
@@ -364,7 +368,7 @@ public sealed class CaptureSession
         // A press a few milliseconds after the one before it is not a person's: a mouse button that bounces does that.
         string since = _lastPressEndedAt == 0 ? "" : $", {trace.StartMs - _lastPressEndedAt} ms after the previous press";
         _lastPressEndedAt = now;
-        LogPress($"{what}: {trace.Describe(end, now)}{since} -> {result}", end != GestureEnd.Released);
+        LogPress($"{what}: {trace.Describe(end, now)}{since} -> {result}, notch {CaptureService.NotchState(Services)}", end != GestureEnd.Released);
     }
 
     public void LogPress(string line, bool unusual = false)

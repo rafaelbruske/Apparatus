@@ -180,7 +180,7 @@ Decisões de implementação:
 - **O que vai para o registro** (16/12/2026): uma linha por aperto sobre a imagem, com monitor, posição, o que estava fazendo (área nova e janela
   oferecida, mover, redimensionar, desenhar), como terminou, duração, quantos movimentos, o maior salto entre dois deles e em quanto tempo, quantas vezes o
   ponteiro cruzou o ponto de partida e o intervalo desde o aperto anterior; quando não termina pelo caminho normal, a linha é um aviso (`WARN`) e diz o
-  programa que estava na frente. No fechamento, a duração e o número de apertos. Só posições, tamanhos e nome de processo: nada do conteúdo da tela.
+  programa que estava na frente. No fechamento, a duração e o número de apertos. O início da captura e cada aperto também dizem se o notch estava aberto, fechado ou desligado. Só posições, tamanhos e nome de processo: nada do conteúdo da tela.
   No máximo 40 linhas por captura.
 - Anotações são elementos XAML recortados pela seleção. Mover um desenho é deslocar o elemento (`TranslateTransform`); mover um desfoque é gerá-lo de
   novo a partir do que está embaixo, em pixels inteiros arredondados para fora, para não sobrar uma linha legível na borda.
