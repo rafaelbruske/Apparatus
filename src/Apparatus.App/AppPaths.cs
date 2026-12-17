@@ -34,6 +34,12 @@ public static class AppPaths
     /// <summary>User-defined actions and macros.</summary>
     public static string ActionsFile => Path.Combine(Roaming, "actions.db");
 
+    /// <summary>The quick note and the task list of the notch.</summary>
+    public static string NotchNotesFile => Path.Combine(Roaming, "notch-notes.json");
+
+    /// <summary>When the shutdown scheduled by the notch is due (Windows keeps counting if Apparatus is closed).</summary>
+    public static string NotchShutdownFile => Path.Combine(Roaming, "notch-shutdown.json");
+
     /// <summary>What is pinned in the Start menu, and how it is grouped.</summary>
     public static string StartLayoutFile => Path.Combine(Roaming, "start.json");
 

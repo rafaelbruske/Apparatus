@@ -31,6 +31,29 @@ public static class NotchNative
     }
 
     /// <summary>
+    /// Lets the panel take the focus, so that the user can type in it: a window that never activates gets no keys. Returns the window that
+    /// had the focus, to hand it back with <see cref="EndTyping"/>. Call it from a click on the panel, or Windows refuses the focus.
+    /// </summary>
+    public static nint BeginTyping(nint hwnd)
+    {
+        var window = new HWND(hwnd);
+        nint previous = PInvoke.GetForegroundWindow();
+        nint style = PInvoke.GetWindowLongPtr(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        PInvoke.SetWindowLongPtr(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, style & ~WsExNoActivate);
+        PInvoke.SetForegroundWindow(window);
+        return previous;
+    }
+
+    /// <summary>Back to never taking the focus. <paramref name="giveFocusTo"/> gets it, if the panel still has it (0 to leave it where it is).</summary>
+    public static void EndTyping(nint hwnd, nint giveFocusTo)
+    {
+        var window = new HWND(hwnd);
+        nint style = PInvoke.GetWindowLongPtr(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE);
+        PInvoke.SetWindowLongPtr(window, WINDOW_LONG_PTR_INDEX.GWL_EXSTYLE, style | WsExNoActivate);
+        if (giveFocusTo != 0 && PInvoke.GetForegroundWindow() == window) PInvoke.SetForegroundWindow(new HWND(giveFocusTo));
+    }
+
+    /// <summary>
     /// Shows only the top part of a window, as high as <paramref name="revealedPx"/>, with the bottom corners rounded. The top corners are
     /// left square on purpose: they sit on the screen's edge. Windows has no soft-edged window shape, so the curve is not anti-aliased;
     /// the cost of this is a slightly stepped edge. Growing the reveal frame by frame is what makes the panel come down.

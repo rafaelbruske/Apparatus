@@ -178,6 +178,12 @@ public sealed class AppSettings
     /// <summary>"all" (the top edge of any screen) or "primary".</summary>
     public string NotchScreens { get; set; } = "all";
 
+    /// <summary>The city of the weather card; null until the user picks one, and nothing about the weather is asked before that.</summary>
+    public WeatherPlace? NotchWeatherPlace { get; set; }
+
+    /// <summary>Show processor and graphics card temperatures on the notch; needs the temperature service, installed on request.</summary>
+    public bool NotchTemperatures { get; set; }
+
     /// <summary>The cards of the notch, page by page.</summary>
     public List<NotchPage> NotchPages { get; set; } = NotchLayout.CreateDefault();
 

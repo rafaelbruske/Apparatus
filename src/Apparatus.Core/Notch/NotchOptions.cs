@@ -59,6 +59,11 @@ public static class NotchFormat
         return $"{number} {units[u]}";
     }
 
+    /// <summary>"1,4 MB/s" for a network speed.</summary>
+    public static string Degrees(double celsius) => $"{Math.Round(celsius):0} °C";
+
+    public static string Rate(double bytesPerSecond) => Bytes((long)Math.Round(Math.Max(0, bytesPerSecond))) + "/s";
+
     /// <summary>One line of a text copied earlier: line breaks and runs of blanks become one space, cut with an ellipsis.</summary>
     public static string OneLine(string text, int max)
     {

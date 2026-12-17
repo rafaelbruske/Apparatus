@@ -43,8 +43,12 @@ public sealed record NotchCardKind(string Id, string Name, string Glyph, IReadOn
 /// <summary>The kinds of card there are. Adding a kind is adding a line here and a builder in the app.</summary>
 public static class NotchCatalog
 {
+    /// <summary>The argument of a media card that shows the cover over the whole card (blurred); empty is the small cover beside the texts.</summary>
+    public const string MediaCover = "cover";
+
     public const string Clock = "clock", Date = "date", Timer = "timer", Counter = "counter", Media = "media", Clipboard = "clipboard",
-        Disk = "disk", Launcher = "launcher", Capture = "capture", Settings = "settings", Action = "action";
+        Disk = "disk", Launcher = "launcher", Capture = "capture", Settings = "settings", Action = "action",
+        Notes = "notes", Tasks = "tasks", Metrics = "metrics", Weather = "weather", Shutdown = "shutdown", App = "app";
 
     private static NotchSize S(int cols, int rows) => new(cols, rows);
 
@@ -56,11 +60,17 @@ public static class NotchCatalog
         new(Clock, "Relógio", "\uE823", new[] { S(2, 2), S(1, 1), S(2, 1) }),
         new(Date, "Data", "\uE787", new[] { S(1, 1), S(2, 1) }),
         new(Counter, "Contador", "\uE710", new[] { S(1, 1) }),
+        new(Notes, "Nota rápida", "\uE70B", new[] { S(2, 2), S(3, 2), S(4, 2) }),
+        new(Tasks, "Tarefas", "\uE9D5", new[] { S(2, 2), S(3, 2) }),
         new(Disk, "Espaço em disco", "\uEDA2", new[] { S(2, 1), S(1, 1) }, "Unidade (por exemplo C:)"),
+        new(Metrics, "Desempenho do PC", "\uE9D9", new[] { S(2, 2), S(2, 1) }),
+        new(Weather, "Previsão do tempo", "\uE753", new[] { S(2, 1), S(2, 2) }),
+        new(Shutdown, "Desligar o PC", "\uE7E8", new[] { S(2, 2) }),
         new(Launcher, "Busca do Apparatus", "\uE721", new[] { S(1, 1), S(2, 1) }),
         new(Capture, "Captura de tela", "\uE722", new[] { S(1, 1), S(2, 1) }),
         new(Settings, "Configurações", "\uE713", new[] { S(1, 1), S(2, 1) }),
         new(Action, "Uma das suas ações", "\uE768", new[] { S(1, 1), S(2, 1) }, "Ação"),
+        new(App, "Abrir um aplicativo", "\uE71D", new[] { S(1, 1), S(2, 1) }, "Aplicativo"),
     };
 
     public static NotchCardKind? Find(string? id) => Kinds.FirstOrDefault(k => string.Equals(k.Id, id, StringComparison.OrdinalIgnoreCase));
@@ -73,6 +83,21 @@ public static class NotchCatalog
     }
 }
 
+/// <summary>The drive a disk card shows.</summary>
+public static class NotchDrive
+{
+    public const string Default = "C:";
+
+    /// <summary>The drive as it is shown and asked for ("D:"), from what was saved for the card; <see cref="Default"/> when nothing was.</summary>
+    public static string Name(string? arg)
+    {
+        string drive = (arg ?? "").Trim().TrimEnd('\\', '/');
+        if (drive.Length == 0) return Default;
+        bool letter = char.IsAsciiLetter(drive[0]) && (drive.Length == 1 || (drive.Length == 2 && drive[1] == ':'));
+        return letter ? char.ToUpperInvariant(drive[0]) + ":" : drive;
+    }
+}
+
 /// <summary>
 /// The grid of the notch and the rules that keep a layout valid. The layout is a list of pages; each page is a grid of
 /// <see cref="Columns"/> by <see cref="MaxRows"/> cells and its cards are placed in order, each in the first free spot.
@@ -80,12 +105,13 @@ public static class NotchCatalog
 public static class NotchLayout
 {
     public const int Columns = 8;
-    public const int MaxRows = 3;
+    /// <summary>Every page has this many rows and the panel is always this tall, whatever is on it.</summary>
+    public const int MaxRows = 2;
     public const int MaxPages = 5;
 
     /// <summary>
     /// Places cards on a grid, in order, each at the first free spot (left to right, then top to bottom). A card that does not fit
-    /// gets null. The rows a page needs are the ones its placements reach.
+    /// gets null.
     /// </summary>
     public static IReadOnlyList<NotchPlacement?> Arrange(IReadOnlyList<NotchSize> cards, int columns = Columns, int maxRows = MaxRows)
     {
@@ -116,13 +142,6 @@ public static class NotchLayout
             for (int dc = 0; dc < cols; dc++)
                 if (taken[row + dr, column + dc]) return false;
         return true;
-    }
-
-    /// <summary>How many rows of the grid a page uses (at least 1), which is how tall its panel has to be.</summary>
-    public static int RowsUsed(NotchPage page)
-    {
-        var placements = Arrange(page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList());
-        return Math.Max(1, placements.Where(p => p is not null).Select(p => p!.Value.Row + p.Value.Rows).DefaultIfEmpty(1).Max());
     }
 
     public static bool Fits(NotchPage page, NotchCard card)
@@ -224,6 +243,24 @@ public static class NotchLayout
         pages.Add(new NotchPage { Cards = { card } });
         return true;
     }
+
+    /// <summary>
+    /// Adds a card to a page of its own after the others. False when there are already <see cref="MaxPages"/>. An empty page is not kept
+    /// (see <see cref="Normalize"/>), so a new page comes into being together with its first card.
+    /// </summary>
+    public static bool AddOnNewPage(List<NotchPage> pages, NotchCard card)
+    {
+        if (pages.Count >= MaxPages) return false;
+        pages.Add(new NotchPage { Cards = { card } });
+        return true;
+    }
+
+    /// <summary>Whether two layouts show the same cards, in the same order, sizes and pages.</summary>
+    public static bool Same(IReadOnlyList<NotchPage> first, IReadOnlyList<NotchPage> second) =>
+        first.Count == second.Count && first.Zip(second).All(pair =>
+            pair.First.Cards.Select(Key).SequenceEqual(pair.Second.Cards.Select(Key)));
+
+    private static (string, int, int, string) Key(NotchCard card) => (card.Kind, card.Cols, card.Rows, card.Arg);
 
     /// <summary>Removes a card; a page left empty goes away too (but the last page stays).</summary>
     public static void Remove(List<NotchPage> pages, int pageIndex, int cardIndex)

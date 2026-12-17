@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The temperature service: the one part of Apparatus that runs with administrator rights, installed only when the user asks for it
+       (Configurações → Notch). Kept as small as it can be: it does not reference the Core, it only compiles the one file of the protocol. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>Apparatus.Sensors</RootNamespace>
+    <AssemblyName>Apparatus.Sensors</AssemblyName>
+    <Product>Apparatus: temperaturas</Product>
+    <!-- The name Windows shows when it asks the user for permission. -->
+    <AssemblyTitle>Apparatus: temperaturas</AssemblyTitle>
+    <!-- The file version of this program is its own revision (SensorProtocol.Revision), stamped in Program.cs. -->
+    <GenerateAssemblyFileVersionAttribute>false</GenerateAssemblyFileVersionAttribute>
+    <!-- One self-contained file: it is copied alone into Program Files, and must not depend on anything in the user's folders. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <!-- A variable of the user's environment must not be able to load code into the elevated setup. -->
+    <StartupHookSupport>false</StartupHookSupport>
+    <!-- Trimming takes the file from about 40 MB to a third. Only the .NET runtime is cut: the sensor libraries are kept whole
+         (TrimmerRootAssembly below), since most of what they do depends on the hardware of each PC and cannot be tried here.
+         System.Management, which they use, needs COM. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <NoWarn>$(NoWarn);IL2104</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <TrimmerRootAssembly Include="LibreHardwareMonitorLib" />
+    <TrimmerRootAssembly Include="BlackSharp.Core" />
+    <TrimmerRootAssembly Include="DiskInfoToolkit" />
+    <TrimmerRootAssembly Include="RAMSPDToolkit-NDD" />
+    <TrimmerRootAssembly Include="HidSharp" />
+    <TrimmerRootAssembly Include="System.Management" />
+    <TrimmerRootAssembly Include="System.CodeDom" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\Apparatus.Core\Sensors\SensorProtocol.cs" Link="SensorProtocol.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="LibreHardwareMonitorLib" Version="0.9.6" />
+    <!-- Its native files are for Linux and would sit beside the program. -->
+    <PackageReference Include="Mono.Posix.NETStandard" Version="1.0.0" ExcludeAssets="native" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.2" />
+  </ItemGroup>
+</Project>

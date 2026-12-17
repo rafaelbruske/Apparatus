@@ -143,4 +143,193 @@ public class NotchEditorTests
         Assert.Null(editor.MoveToPage(0, 0, 1));   // alone on its page, to a new page
         Assert.Null(editor.MoveToPage(0, 0, 5));
     }
+
+    [Fact]
+    public void MoveToPage_MakesANewPageBeforeTheFirst()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Date, NotchCatalog.Timer) });
+
+        Assert.Equal(0, editor.MoveToPage(0, 1, -1));
+        Assert.Equal(new[] { NotchCatalog.Timer }, Kinds(editor, 0));
+        Assert.Equal(new[] { NotchCatalog.Date }, Kinds(editor, 1));
+    }
+
+    [Fact]
+    public void Flip_GoesToTheNeighbourPage_AndPastTheEndsToANewOne()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Date, NotchCatalog.Timer), Page(NotchCatalog.Counter) });
+
+        Assert.Equal(1, editor.Flip(0, 0, 1));    // to the second page
+        Assert.Equal(2, editor.Flip(1, 1, 1));    // past the last one
+        Assert.Equal(new[] { NotchCatalog.Date }, Kinds(editor, 2));
+        Assert.Equal(1, editor.Flip(2, 0, -1));   // back: the page it leaves empty goes away
+        Assert.Equal(2, editor.Pages.Count);
+    }
+
+    [Fact]
+    public void Flip_HasNowhereToGoWithTheOnlyCardAtThatEnd()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Date) });
+
+        Assert.Null(editor.Flip(0, 0, 1));
+        Assert.Null(editor.Flip(0, 0, -1));
+        Assert.Single(editor.Pages);
+    }
+
+    [Fact]
+    public void Flip_SkipsAPageWithoutRoom()
+    {
+        var full = new NotchPage();
+        for (int i = 0; i < 4; i++) full.Cards.Add(NotchCatalog.NewCard(NotchCatalog.Clock));   // four 2x2 take the first two rows
+        while (NotchLayout.Fits(full, NotchCatalog.NewCard(NotchCatalog.Date))) full.Cards.Add(NotchCatalog.NewCard(NotchCatalog.Date));
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Date, NotchCatalog.Timer), full, Page(NotchCatalog.Counter) });
+        Assert.Equal(3, editor.Pages.Count);
+
+        Assert.Equal(2, editor.Flip(0, 0, 1));
+        Assert.Equal(new[] { NotchCatalog.Counter, NotchCatalog.Date }, Kinds(editor, 2));
+    }
+
+    [Fact]
+    public void EdgeDwell_TurnsAfterAMoment_ThenEverySoOften()
+    {
+        var dwell = new NotchEdgeDwell();
+
+        Assert.Equal(0, dwell.Tick(1, 1000));
+        Assert.Equal(0, dwell.Tick(1, 1000 + NotchEdgeDwell.FirstMs - 1));
+        Assert.Equal(1, dwell.Tick(1, 1000 + NotchEdgeDwell.FirstMs));
+        Assert.Equal(0, dwell.Tick(1, 1000 + NotchEdgeDwell.FirstMs + NotchEdgeDwell.RepeatMs - 1));
+        Assert.Equal(1, dwell.Tick(1, 1000 + NotchEdgeDwell.FirstMs + NotchEdgeDwell.RepeatMs));
+    }
+
+    [Fact]
+    public void EdgeDwell_StartsOverWhenTheCardLeavesTheEdge()
+    {
+        var dwell = new NotchEdgeDwell();
+        dwell.Tick(-1, 0);
+        dwell.Tick(0, 400);
+
+        Assert.Equal(0, dwell.Tick(-1, 600));
+        Assert.Equal(-1, dwell.Tick(-1, 600 + NotchEdgeDwell.FirstMs));
+    }
+
+    [Theory]
+    [InlineData(5, -1)]
+    [InlineData(16, 0)]
+    [InlineData(283, 0)]
+    [InlineData(284, 1)]
+    public void EdgeDwell_KnowsWhichSideAPointIsOn(double y, int side)
+    {
+        Assert.Equal(side, NotchEdgeDwell.Side(y, 16, 284));
+    }
+
+    [Fact]
+    public void SetArg_ChangesTheDriveOfTheCopyOnly()
+    {
+        var saved = new[] { Page(NotchCatalog.Disk) };
+        var editor = new NotchEditor(saved);
+
+        Assert.True(editor.SetArg(0, 0, "D:"));
+        Assert.False(editor.SetArg(0, 0, "D:"));   // already that
+        Assert.False(editor.SetArg(0, 5, "E:"));   // no such card
+        Assert.Equal("D:", editor.Pages[0].Cards[0].Arg);
+        Assert.Equal("", saved[0].Cards[0].Arg);
+    }
+
+    [Fact]
+    public void MovePage_TakesThePageWithItsCards()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer), Page(NotchCatalog.Clock), Page(NotchCatalog.Date) });
+
+        Assert.True(editor.MovePage(2, 0));
+
+        Assert.Equal(new[] { NotchCatalog.Date }, Kinds(editor, 0));
+        Assert.Equal(new[] { NotchCatalog.Timer }, Kinds(editor, 1));
+        Assert.Equal(new[] { NotchCatalog.Clock }, Kinds(editor, 2));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, -1)]
+    [InlineData(0, 2)]
+    [InlineData(2, 0)]
+    public void MovePage_OutsideThePagesDoesNothing(int from, int to)
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer), Page(NotchCatalog.Clock) });
+
+        Assert.False(editor.MovePage(from, to));
+
+        Assert.Equal(new[] { NotchCatalog.Timer }, Kinds(editor, 0));
+    }
+
+    [Fact]
+    public void RemovePage_TakesItsCards_ButTheOnlyPageStays()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer), Page(NotchCatalog.Clock, NotchCatalog.Date) });
+
+        Assert.False(editor.RemovePage(2));
+        Assert.True(editor.RemovePage(0));
+        Assert.False(editor.RemovePage(0));
+
+        Assert.Single(editor.Pages);
+        Assert.Equal(new[] { NotchCatalog.Clock, NotchCatalog.Date }, Kinds(editor, 0));
+    }
+
+    [Fact]
+    public void AddOnNewPage_PutsTheCardAloneEvenWithRoomBefore()
+    {
+        var pages = new List<NotchPage> { Page(NotchCatalog.Timer) };
+
+        Assert.True(NotchLayout.AddOnNewPage(pages, NotchCatalog.NewCard(NotchCatalog.Date)));
+
+        Assert.Equal(2, pages.Count);
+        Assert.Equal(NotchCatalog.Date, Assert.Single(pages[1].Cards).Kind);
+        Assert.Equal(2, NotchLayout.Normalize(pages).Count);
+    }
+
+    [Fact]
+    public void AddOnNewPage_StopsAtTheLastPage()
+    {
+        var pages = Enumerable.Range(0, NotchLayout.MaxPages).Select(_ => Page(NotchCatalog.Timer)).ToList();
+
+        Assert.False(NotchLayout.AddOnNewPage(pages, NotchCatalog.NewCard(NotchCatalog.Date)));
+
+        Assert.Equal(NotchLayout.MaxPages, pages.Count);
+    }
+
+    [Fact]
+    public void Same_SeesACopyAsTheSameLayout()
+    {
+        var pages = NotchLayout.CreateDefault();
+
+        Assert.True(NotchLayout.Same(pages, NotchLayout.Normalize(pages)));
+    }
+
+    [Theory]
+    [InlineData("arg")]
+    [InlineData("size")]
+    [InlineData("order")]
+    [InlineData("page")]
+    public void Same_SeesAChange(string change)
+    {
+        var before = new[] { Page(NotchCatalog.Disk, NotchCatalog.Clock) };
+        var after = NotchLayout.Normalize(before);
+        if (change == "arg") after[0].Cards[0].Arg = "D:";
+        if (change == "size") after[0].Cards[0].Cols = 1;
+        if (change == "order") after[0].Cards.Reverse();
+        if (change == "page") after.Add(Page(NotchCatalog.Date));
+
+        Assert.False(NotchLayout.Same(before, after));
+    }
+
+    [Theory]
+    [InlineData(null, "C:")]
+    [InlineData("  ", "C:")]
+    [InlineData("d", "D:")]
+    [InlineData("d:", "D:")]
+    [InlineData("D:\\", "D:")]
+    [InlineData(@"\\server\share\", @"\\server\share")]
+    public void Drive_IsNamedFromWhatWasSaved(string? saved, string name)
+    {
+        Assert.Equal(name, NotchDrive.Name(saved));
+    }
 }

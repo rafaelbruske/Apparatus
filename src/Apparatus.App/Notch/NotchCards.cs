@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Microsoft.UI.Xaml.Shapes;
 using Windows.UI;
 
@@ -38,14 +39,50 @@ public abstract class NotchCardView
 
     // ---------------------------------------------------------------- building blocks
 
+    /// <summary>What the strip at the bottom of the panel says about an element: its name and a short line on what it does.</summary>
+    private sealed record HintText(string Title, string Summary);
+
+    private HintText? _shown;
+
     /// <summary>
-    /// What to show in the strip at the bottom of the panel while the pointer is over an element: its name and a short line on what it does.
-    /// Used instead of tooltips, which would pop up over the cards (or outside the panel).
+    /// Gives an element its hint, shown in the strip while the pointer is over it. Used instead of tooltips, which would pop up over the
+    /// cards (or outside the panel). Every card has one, and an element inside it may have its own.
     /// </summary>
-    protected void Hint(UIElement element, string title, string summary)
+    protected static void Hint(FrameworkElement element, string title, string summary) => element.Tag = new HintText(title, summary);
+
+    /// <summary>
+    /// Called once, after the card is built. The card alone listens to the pointer and shows the hint of the closest element under it that
+    /// has one: with handlers on each element, leaving a button would take away the hint of the card around it.
+    /// </summary>
+    public void WireHints()
     {
-        element.PointerEntered += (_, _) => Owner.ShowHint(title, summary);
-        element.PointerExited += (_, _) => Owner.ShowHint(null, null);
+        var over = new PointerEventHandler((_, e) => ShowHintOf(e.OriginalSource as DependencyObject));
+        Element.AddHandler(UIElement.PointerEnteredEvent, over, handledEventsToo: true);
+        Element.AddHandler(UIElement.PointerMovedEvent, over, handledEventsToo: true);
+        Element.AddHandler(UIElement.PointerExitedEvent, new PointerEventHandler((_, e) =>
+        {
+            // Also raised when the pointer only leaves something inside the card.
+            var at = e.GetCurrentPoint(Element).Position;
+            if (at.X >= 0 && at.Y >= 0 && at.X < Element.ActualWidth && at.Y < Element.ActualHeight) return;
+            _shown = null;
+            Owner.ShowHint(null, null);
+        }), handledEventsToo: true);
+    }
+
+    private void ShowHintOf(DependencyObject? source)
+    {
+        for (var node = source; node is not null; node = VisualTreeHelper.GetParent(node))
+        {
+            if (node is FrameworkElement { Tag: HintText hint })
+            {
+                if (!ReferenceEquals(hint, _shown))
+                {
+                    _shown = hint;
+                    Owner.ShowHint(hint.Title, hint.Summary);
+                }
+                return;
+            }
+        }
     }
 
     protected static Brush Res(string key) => (Brush)Application.Current.Resources[key];
@@ -124,6 +161,7 @@ public sealed class ClockCardView : NotchCardView
             _digital.VerticalAlignment = VerticalAlignment.Center;
             Element = Shell(_digital);
         }
+        Hint(Element, "Relógio", "A hora do computador.");
         Tick(DateTime.Now);
     }
 
@@ -171,6 +209,7 @@ public sealed class DateCardView : NotchCardView
         stack.Children.Add(_bottom);
         foreach (TextBlock t in stack.Children) t.HorizontalAlignment = HorizontalAlignment.Center;
         Element = Shell(stack);
+        Hint(Element, "Data", "O dia de hoje.");
         Tick(DateTime.Now);
     }
 
@@ -203,23 +242,29 @@ public sealed class TimerCardView : NotchCardView
     public TimerCardView(NotchService owner, NotchCard card) : base(owner, card)
     {
         _time = Text("", 26, bold: true);
-        _time.HorizontalAlignment = HorizontalAlignment.Left;
+        _time.HorizontalAlignment = HorizontalAlignment.Center;
         var toggle = IconButton("\uE768", () => { Owner.Timer.Toggle(DateTime.UtcNow); Tick(DateTime.Now); }, "Iniciar ou pausar", "Liga ou pausa a contagem regressiva.", 28, 13);
         _toggleIcon = (FontIcon)toggle.Content;
         var less = IconButton("\uE738", () => { Owner.Timer.AdjustMinutes(-5, DateTime.UtcNow); Tick(DateTime.Now); }, "Menos 5 minutos", "Diminui em 5 minutos o tempo do timer.", 28, 11);
         var more = IconButton("\uE710", () => { Owner.Timer.AdjustMinutes(+5, DateTime.UtcNow); Tick(DateTime.Now); }, "Mais 5 minutos", "Aumenta em 5 minutos o tempo do timer.", 28, 11);
         var reset = IconButton("\uE72C", () => { Owner.Timer.Reset(); Tick(DateTime.Now); }, "Zerar o timer", "Para a contagem e volta ao tempo escolhido.", 28, 11);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-6, 0, 0, 0) };
-        buttons.Children.Add(toggle);
-        buttons.Children.Add(reset);
-        buttons.Children.Add(less);
-        buttons.Children.Add(more);
+        // Four equal columns, each button in the middle of its own: the row follows the width of the card instead of huddling at the left.
+        var buttons = new Grid { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var row = new[] { toggle, reset, less, more };
+        for (int i = 0; i < row.Length; i++)
+        {
+            buttons.ColumnDefinitions.Add(new ColumnDefinition());
+            row[i].HorizontalAlignment = HorizontalAlignment.Center;
+            Grid.SetColumn(row[i], i);
+            buttons.Children.Add(row[i]);
+        }
 
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 0 };
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Stretch, Spacing = 0 };
         stack.Children.Add(_time);
         stack.Children.Add(buttons);
-        Element = Shell(stack, new Thickness(12, 4, 8, 4));
+        Element = Shell(stack, new Thickness(8, 4, 8, 4));
+        Hint(Element, "Timer", "Contagem regressiva: inicie, zere ou mude o tempo de 5 em 5 minutos.");
         Tick(DateTime.Now);
     }
 
@@ -257,6 +302,7 @@ public sealed class CounterCardView : NotchCardView
         stack.Children.Add(_value);
         stack.Children.Add(buttons);
         Element = Shell(stack, new Thickness(4));
+        Hint(Element, "Contador", "Conte com os botões; clique no número para voltar a zero.");
         Tick(DateTime.Now);
     }
 
@@ -273,19 +319,19 @@ public sealed class DiskCardView : NotchCardView
 
     public DiskCardView(NotchService owner, NotchCard card) : base(owner, card)
     {
-        _title = Text(DriveName(card.Arg), 13, bold: true);
+        _title = Text(NotchDrive.Name(card.Arg), 13, bold: true);
+        _title.VerticalAlignment = VerticalAlignment.Center;
         _free = Text("", 11, opacity: 0.7);
-        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 3 };
-        stack.Children.Add(_title);
+        var drive = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        drive.Children.Add(Icon(NotchCatalog.Find(NotchCatalog.Disk)!.Glyph, 18));   // the hard drive
+        drive.Children.Add(_title);
+        var stack = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 4 };
+        stack.Children.Add(drive);
         stack.Children.Add(_bar);
         stack.Children.Add(_free);
-        Element = Shell(stack);
-    }
-
-    private static string DriveName(string arg)
-    {
-        string d = (arg ?? "").Trim().TrimEnd('\\', '/');
-        return d.Length == 0 ? "C:" : d.Length == 1 ? d.ToUpperInvariant() + ":" : d;
+        // The small card has little width for "43,5 GB livres".
+        Element = Shell(stack, card.Cols >= 2 ? null : new Thickness(4, 10, 4, 10));
+        Hint(Element, "Espaço em disco", $"O espaço livre na unidade {NotchDrive.Name(card.Arg)}.");
     }
 
     public override Task RefreshAsync()
@@ -293,7 +339,7 @@ public sealed class DiskCardView : NotchCardView
         // Asking a drive for its size can wait on a sleeping disk or an unplugged network share: not on the UI thread, and not every second.
         if (Environment.TickCount64 - _lastRead < 15_000 && _lastRead != 0) return Task.CompletedTask;
         _lastRead = Environment.TickCount64;
-        string name = DriveName(Card.Arg);
+        string name = NotchDrive.Name(Card.Arg);
         return Task.Run(() =>
         {
             long total = 0, free = 0;
@@ -327,6 +373,7 @@ public sealed class ClipboardCardView : NotchCardView
         stack.Children.Add(_header);
         stack.Children.Add(_items);
         Element = Shell(stack);
+        Hint(Element, "Área de transferência", "Os últimos itens copiados; clique num deles para copiar de novo.");
     }
 
     public override Task RefreshAsync()
@@ -377,9 +424,11 @@ public sealed class ClipboardCardView : NotchCardView
 
 public sealed class MediaCardView : NotchCardView
 {
-    private readonly Image _cover = new() { Stretch = Stretch.UniformToFill };
-    private readonly Border _coverBox;
-    private readonly TextBlock _title, _artist, _time;
+    private readonly TextBlock _title, _artist, _album, _time, _elapsed, _total;
+    private readonly FrameworkElement _artistLine, _albumLine;
+    private readonly bool _tall;
+    private readonly NotchMediaLook _look;
+    private BitmapImage? _backdropShown;
     private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 4 };
     private readonly Button _play;
     private readonly FontIcon _playIcon;
@@ -388,15 +437,25 @@ public sealed class MediaCardView : NotchCardView
     public MediaCardView(NotchService owner, NotchCard card) : base(owner, card)
     {
         bool tall = card.Rows >= 2;
-        double coverSize = tall ? 56 : 58;
-        _coverBox = new Border
-        {
-            Width = coverSize, Height = coverSize, CornerRadius = new CornerRadius(8), Child = _cover,
-            Background = new SolidColorBrush(Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF)),
-        };
-        _title = Text("Nada tocando", 13, bold: true);
-        _artist = Text("", 11, opacity: 0.7);
+        _tall = tall;
+        _look = NotchMediaLook.Parse(card.Arg);
+        _title = Text("Nada tocando", 14, bold: true);
+        _artist = Text("", 12.5, opacity: 0.85);
+        _album = Text("", 12, opacity: 0.7);
+        // Up to two lines each (a long album name was cut off); the one-row cards keep one line, where the three share a single line.
+        if (tall)
+            foreach (var line in new[] { _title, _artist, _album })
+            {
+                line.TextWrapping = TextWrapping.Wrap;
+                line.MaxLines = 2;
+            }
+        var titleLine = InfoLine("\uEC4F", _title);
+        _artistLine = InfoLine("\uE77B", _artist);
+        _albumLine = InfoLine("\uE958", _album);
         _time = Text("", 10, opacity: 0.6);
+        _elapsed = Text("", 10, opacity: 0.7);
+        _total = Text("", 10, opacity: 0.7);
+        _total.HorizontalAlignment = HorizontalAlignment.Right;
         _play = IconButton("", () => _ = Act(Owner.Media.ToggleAsync), "Tocar ou pausar", "Controla a mídia que está tocando no Windows.", 34, 16);
         _playIcon = (FontIcon)_play.Content;
         var prev = IconButton("", () => _ = Act(Owner.Media.PreviousAsync), "Faixa anterior", "Volta para a faixa anterior da mídia que está tocando.", 30, 13);
@@ -406,23 +465,42 @@ public sealed class MediaCardView : NotchCardView
         controls.Children.Add(_play);
         controls.Children.Add(next);
 
-        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 1 };
-        texts.Children.Add(_title);
-        texts.Children.Add(_artist);
+        // Song, artist and album, each behind its icon. The one-row cards have no room for a third line: there the album goes after the artist.
+        var texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Spacing = 2 };
+        texts.Children.Add(titleLine);
+        texts.Children.Add(_artistLine);
+        if (tall) texts.Children.Add(_albumLine);
 
         if (tall)
         {
-            var top = new Grid { ColumnSpacing = 8 };
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            top.Children.Add(_coverBox);
-            Grid.SetColumn(texts, 1);
+            var top = new Grid();
             top.Children.Add(texts);
-            var stack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
+
+            // The time played, the bar and the length of the track on one line.
+            var bar = new Grid { ColumnSpacing = 6 };
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            _progress.VerticalAlignment = VerticalAlignment.Center;
+            _elapsed.VerticalAlignment = _total.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(_progress, 1);
+            Grid.SetColumn(_total, 2);
+            bar.Children.Add(_elapsed);
+            bar.Children.Add(_progress);
+            bar.Children.Add(_total);
+
+            // Rows, not a stack: with six lines of text the bar and the buttons keep their place and it is the texts that give way.
+            var stack = new Grid { RowSpacing = 4 };
+            stack.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            stack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            stack.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            top.VerticalAlignment = VerticalAlignment.Center;
             stack.Children.Add(top);
-            stack.Children.Add(_progress);
+            Grid.SetRow(bar, 1);
+            stack.Children.Add(bar);
+            Grid.SetRow(controls, 2);
             stack.Children.Add(controls);
-            Element = Shell(stack, new Thickness(10, 8, 10, 4));
+            Element = Shell(stack, new Thickness(10, 6, 10, 2));
         }
         else
         {
@@ -431,18 +509,32 @@ public sealed class MediaCardView : NotchCardView
             middle.Children.Add(_progress);
             middle.Children.Add(_time);
             var grid = new Grid { ColumnSpacing = 10 };
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            grid.Children.Add(_coverBox);
-            Grid.SetColumn(middle, 1);
             grid.Children.Add(middle);
             controls.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(controls, 2);
+            Grid.SetColumn(controls, 1);
             grid.Children.Add(controls);
             Element = Shell(grid, new Thickness(10, 6, 8, 6));
         }
+        Hint(Element, "Mídia", "O que está tocando no Windows, com anterior, tocar e próxima.");
+        _normalBackground = ((Border)Element).Background;
         Apply(null);
+    }
+
+    /// <summary>An icon and a line of text; the whole line is hidden while the text is empty.</summary>
+    private FrameworkElement InfoLine(string glyph, TextBlock text)
+    {
+        var icon = Icon(glyph, 12);
+        icon.Opacity = 0.65;
+        icon.VerticalAlignment = VerticalAlignment.Center;
+        var line = new Grid { ColumnSpacing = 6 };
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(text, 1);
+        line.Children.Add(icon);
+        line.Children.Add(text);
+        return line;
     }
 
     private async Task Act(Func<Task> command)
@@ -467,6 +559,30 @@ public sealed class MediaCardView : NotchCardView
             if (advanced > m.Duration) advanced = m.Duration;
             _progress.Value = advanced / m.Duration;
             _time.Text = $"{NotchFormat.Position(advanced)} / {NotchFormat.Position(m.Duration)}";
+            _elapsed.Text = NotchFormat.Position(advanced);
+        }
+    }
+
+    private Brush? _normalBackground;
+
+    /// <summary>
+    /// The cover, blurred, as the background of the whole card. Half see-through, over the dark of the panel, so it darkens by itself and the
+    /// texts on top stay legible whatever the cover is. The brush is a background of the card's own rounded border, so it keeps the corners.
+    /// </summary>
+    private async void ShowBackdrop()
+    {
+        if (Element is not Border border) return;
+        try
+        {
+            // Called with every reading: the brush is only remade when the picture is another one.
+            var image = _last is null ? null : await Owner.Media.BackdropAsync(_look.DecodeWidth);
+            if (ReferenceEquals(image, _backdropShown)) return;
+            _backdropShown = image;
+            border.Background = image is null ? _normalBackground : new ImageBrush { ImageSource = image, Stretch = Stretch.UniformToFill, Opacity = 0.5 };
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Notch: the background of the media card failed: {ex.Message}");
         }
     }
 
@@ -480,18 +596,28 @@ public sealed class MediaCardView : NotchCardView
         {
             _title.Text = "Nada tocando";
             _artist.Text = "";
+            _album.Text = "";
+            _artistLine.Visibility = _albumLine.Visibility = Visibility.Collapsed;
             _time.Text = "";
+            _elapsed.Text = "";
+            _total.Text = "";
             _progress.Value = 0;
-            _cover.Source = null;
+            ShowBackdrop();
             _playIcon.Glyph = "";
             return;
         }
         _title.Text = m.Title;
-        _artist.Text = m.Artist;
+        // The album also carries the year, when the player puts it in the title of the album ("Álbum (2019)"): Windows has no field for it.
+        _artist.Text = _tall || m.Album.Length == 0 ? m.Artist : m.Artist.Length == 0 ? m.Album : $"{m.Artist} · {m.Album}";
+        _album.Text = m.Album;
+        _artistLine.Visibility = _artist.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _albumLine.Visibility = _tall && m.Album.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         _playIcon.Glyph = m.Playing ? "" : "";
-        _cover.Source = Owner.Media.Thumbnail;
         _progress.Value = m.Duration > TimeSpan.Zero ? m.Position / m.Duration : 0;
         _time.Text = m.Duration > TimeSpan.Zero ? $"{NotchFormat.Position(m.Position)} / {NotchFormat.Position(m.Duration)}" : "";
+        _elapsed.Text = m.Duration > TimeSpan.Zero ? NotchFormat.Position(m.Position) : "";
+        _total.Text = m.Duration > TimeSpan.Zero ? NotchFormat.Position(m.Duration) : "";
+        ShowBackdrop();
     }
 }
 

@@ -297,6 +297,7 @@ public sealed class SyncEngineTests : IDisposable
         {
             "Hotkey", "RunAtStartup", "IndexRoots", "SyncFolder", "UpdateSource", "ClipboardHistory", "StartMenuEnabled",
             "EnabledExtensions", "GlobalExtensions", "ExtensionSampleInstalled", "AssistantEnabled", "AssistantBaseUrl", "CaptureSaveFolder",
+            "NotchTemperatures",   // goes with a service installed on this computer
         };
         var copyable = SyncProfiles.Groups.SelectMany(g => g.Settings).Select(s => s.Name).Where(n => n != SyncProfiles.PinsName).ToList();
 

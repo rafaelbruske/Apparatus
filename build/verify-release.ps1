@@ -73,6 +73,9 @@ else {
     if (-not $fileVersion -or -not $fileVersion.StartsWith($Version)) { Fail "Apparatus.exe says version '$fileVersion', expected $Version." }
 }
 
+# --- the temperature service travels with the program
+if (-not (Test-Path (Join-Path $pub "sensors\Apparatus.Sensors.exe"))) { Fail "Missing in ${Publish}: sensors\Apparatus.Sensors.exe" }
+
 # --- the licenses, in the published folder and inside the package
 foreach ($name in @("LICENSE", "THIRD-PARTY-NOTICES.md")) {
     if (-not (Test-Path (Join-Path $pub $name))) { Fail "Missing in ${Publish}: $name" }
@@ -87,7 +90,7 @@ if (Test-Path $fullPath) {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($fullPath)
     try {
         $entries = @($zip.Entries | ForEach-Object { $_.FullName })
-        $expected = @("lib/app/Apparatus.exe", "lib/app/LICENSE", "lib/app/THIRD-PARTY-NOTICES.md") + ($licenseFiles | ForEach-Object { "lib/app/licenses/$_" })
+        $expected = @("lib/app/Apparatus.exe", "lib/app/sensors/Apparatus.Sensors.exe", "lib/app/LICENSE", "lib/app/THIRD-PARTY-NOTICES.md") + ($licenseFiles | ForEach-Object { "lib/app/licenses/$_" })
         foreach ($name in $expected) {
             if ($entries -notcontains $name) { Fail "The package $full does not contain $name." }
         }

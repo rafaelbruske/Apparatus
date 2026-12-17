@@ -17,6 +17,8 @@ public static class Program
             {
                 // The start-up entry must not outlive the program. Settings and data in %LOCALAPPDATA%\Apparatus are left alone.
                 try { AutoStart.Set(false); } catch (Exception) { /* nothing more to do while uninstalling */ }
+                // The temperature service, if it was ever switched on, goes too (Windows asks for permission to remove it).
+                NotchTemperatures.RemoveForUninstall();
             })
             .Run();
 

@@ -99,6 +99,7 @@ public static class SyncProfiles
             (nameof(AppSettings.NotchZoneWidth), "Largura da faixa"),
             (nameof(AppSettings.NotchScreens), "Telas"),
             (nameof(AppSettings.NotchPages), "Cartões"),
+            (nameof(AppSettings.NotchWeatherPlace), "Cidade do tempo"),
         }),
         new("assistant", "Assistente de IA", new[]
         {

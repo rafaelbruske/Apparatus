@@ -50,11 +50,11 @@ public class NotchLayoutTests
     [Fact]
     public void Arrange_ACardThatDoesNotFitGetsNull_AndSmallerOnesAfterItStillPlace()
     {
-        var sizes = Enumerable.Repeat(S(2, 2), 4).Append(S(2, 2)).Append(S(1, 1)).ToList();   // 4 of 2x2 use the 8 columns of 2 rows; 3 rows exist
+        var sizes = Enumerable.Repeat(S(2, 2), 3).Append(S(3, 1)).Append(S(1, 1)).ToList();   // three 2x2 leave 2 of the 8 columns free
         var placements = NotchLayout.Arrange(sizes);
 
-        Assert.Null(placements[4]);   // no 2x2 hole is left
-        Assert.NotNull(placements[5]);
+        Assert.Null(placements[3]);   // no room 3 wide is left
+        Assert.NotNull(placements[4]);
     }
 
     [Fact]
@@ -65,11 +65,14 @@ public class NotchLayoutTests
     }
 
     [Fact]
-    public void RowsUsed_IsHowTallThePanelHasToBe()
+    public void Normalize_CardsSavedOnAThirdRowGoToTheNextPage()
     {
-        Assert.Equal(1, NotchLayout.RowsUsed(new NotchPage()));
-        Assert.Equal(1, NotchLayout.RowsUsed(new NotchPage { Cards = { NotchCatalog.NewCard(NotchCatalog.Timer) } }));
-        Assert.Equal(2, NotchLayout.RowsUsed(new NotchPage { Cards = { NotchCatalog.NewCard(NotchCatalog.Clock) } }));
+        var page = new NotchPage();
+        for (int i = 0; i < 5; i++) page.Cards.Add(NotchCatalog.NewCard(NotchCatalog.Clock));   // four 2x2 fill a page
+
+        var pages = NotchLayout.Normalize(new[] { page });
+
+        Assert.Equal(new[] { 4, 1 }, pages.Select(p => p.Cards.Count));
     }
 
     [Fact]
@@ -94,7 +97,6 @@ public class NotchLayoutTests
         var placements = NotchLayout.Arrange(page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList());
         var byKind = page.Cards.Zip(placements, (c, p) => (c.Kind, p)).ToDictionary(x => x.Kind, x => x.p!.Value);
 
-        Assert.Equal(2, NotchLayout.RowsUsed(page));
         Assert.Equal(new NotchPlacement(0, 0, 2, 1), byKind[NotchCatalog.Timer]);
         Assert.Equal(new NotchPlacement(0, 1, 2, 1), byKind[NotchCatalog.Disk]);       // under the timer
         Assert.Equal(new NotchPlacement(2, 0, 2, 2), byKind[NotchCatalog.Media]);
@@ -245,6 +247,8 @@ public class NotchLayoutTests
     public void Catalog_EveryKindHasANameAGlyphAndSizes_AndTheIdsAreUnique()
     {
         Assert.Equal(NotchCatalog.Kinds.Count, NotchCatalog.Kinds.Select(k => k.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        // The catalog on the panel is a grid of 9 tiles by 2 rows (see NotchWindow.Edit.cs).
+        Assert.True(NotchCatalog.Kinds.Count <= 18, "The catalog no longer fits the panel: change its layout before adding more kinds");
         Assert.All(NotchCatalog.Kinds, k =>
         {
             Assert.False(string.IsNullOrWhiteSpace(k.Name));

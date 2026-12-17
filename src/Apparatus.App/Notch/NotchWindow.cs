@@ -43,8 +43,7 @@ public sealed partial class NotchWindow : Window
     private readonly DispatcherQueueTimer _animation, _live;
     private readonly List<List<NotchCardView>> _views = new();
     private readonly List<Grid> _pages = new();
-    private int _page, _rows = 1;
-    private int _heldRows;   // after an edit the panel keeps its height until it closes, so the buttons stay under the pointer
+    private int _page;
     private bool _firstShow = true;
     private int _width, _height, _fromY, _toY;
     private readonly Stopwatch _clock = new();
@@ -77,6 +76,12 @@ public sealed partial class NotchWindow : Window
         _live.Interval = TimeSpan.FromMilliseconds(200);
         _live.Tick += (_, _) => TickLive();
 
+        // A click somewhere else while typing: the focus is already gone, and the panel goes back to never taking it.
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) EndTyping(giveFocusBack: false);
+        };
+
         _root.PointerWheelChanged += (_, e) =>
         {
             if (_drag is not null || _catalog is not null) return;
@@ -88,12 +93,51 @@ public sealed partial class NotchWindow : Window
     /// <summary>True from the start of the slide in until the slide out has finished.</summary>
     public bool IsShown { get; private set; }
 
+    /// <summary>The scale of the screen the panel is on (1 at 100 %).</summary>
+    public double Scale => WindowHelpers.GetScale(_hwnd);
+
     public static double WidthDip => PadDip * 2 + NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip;
 
-    public static double HeightDipFor(int rows) => PadDip + rows * CellDip + (rows - 1) * GapDip + 8 + FooterDip;
+    private const double GridHeight = NotchLayout.MaxRows * CellDip + (NotchLayout.MaxRows - 1) * GapDip;
 
-    /// <summary>The size of the open panel in device pixels at a scale. The panel is as tall as the tallest page, so paging does not resize it.</summary>
-    public (int Width, int Height) SizePx(double scale) => ((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDipFor(Math.Max(_rows, _heldRows)) * scale));
+    public static double HeightDip => PadDip + GridHeight + 8 + FooterDip;
+
+    /// <summary>The size of the open panel in device pixels at a scale. It is the same for any page and in any mode.</summary>
+    public (int Width, int Height) SizePx(double scale) => ((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDip * scale));
+
+    // ------------------------------------------------------------------------ typing
+
+    // The panel is the one window of the app that never takes the focus, and a text box needs it: it is taken for as long as the user types.
+
+    private TextBox? _typingIn;
+    private nint _focusBefore;
+
+    public bool IsTypingIn(TextBox box) => ReferenceEquals(_typingIn, box);
+
+    /// <summary>Takes the focus for a text box the user clicked.</summary>
+    public void BeginTyping(TextBox box)
+    {
+        // The cards do not work while editing, but the list that opens over them (the city search) has a box of its own.
+        if ((_editor is not null && _catalog is null) || !IsShown || _hiding) return;
+        if (_typingIn is null)
+        {
+            _focusBefore = NotchNative.BeginTyping(_hwnd);
+            _owner.TypingStarted();
+        }
+        _typingIn = box;
+        box.Focus(FocusState.Programmatic);
+        // The window may only be told it is active after this handler: ask again then.
+        Later(() => { if (IsTypingIn(box)) box.Focus(FocusState.Programmatic); });
+    }
+
+    /// <summary>Gives the focus up: on Esc, or when what was being typed in goes away.</summary>
+    public void EndTyping(bool giveFocusBack)
+    {
+        if (_typingIn is null) return;
+        _typingIn = null;
+        NotchNative.EndTyping(_hwnd, giveFocusBack ? _focusBefore : 0);
+        _owner.TypingEnded();
+    }
 
     // ------------------------------------------------------------------------ content
 
@@ -102,20 +146,20 @@ public sealed partial class NotchWindow : Window
     {
         // The hint line is used again by the next footer, and an element cannot be in two: the old footer lets go of it first. Taking the
         // footer out of the panel is not enough.
+        EndTyping(giveFocusBack: true);
         _footer?.Children.Clear();
         _root.Children.Clear();
         _pageHost.Children.Clear();
         _views.Clear();
         _pages.Clear();
         _items.Clear();
-        _rows = _editor is null ? Math.Max(1, pages.Max(p => NotchLayout.RowsUsed(p))) : NotchLayout.MaxRows;
 
         foreach (var page in pages)
         {
             var items = new List<EditItem>();
             var grid = new Grid { ColumnSpacing = GapDip, RowSpacing = GapDip, Visibility = Visibility.Collapsed };
             for (int c = 0; c < NotchLayout.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CellDip) });
-            for (int r = 0; r < _rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
+            for (int r = 0; r < NotchLayout.MaxRows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
 
             var views = new List<NotchCardView>();
             var placements = NotchLayout.Arrange(page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList());
@@ -124,6 +168,7 @@ public sealed partial class NotchWindow : Window
                 if (placements[i] is not { } p) continue;
                 var view = _owner.CreateView(page.Cards[i]);
                 if (view is null) continue;
+                view.WireHints();
                 view.Element.SetValue(Grid.ColumnProperty, p.Column);
                 view.Element.SetValue(Grid.RowProperty, p.Row);
                 view.Element.SetValue(Grid.ColumnSpanProperty, p.Cols);
@@ -153,7 +198,7 @@ public sealed partial class NotchWindow : Window
         var footer = BuildFooter(pages.Count);
         _root.Children.Add(_dots);
         _root.Children.Add(footer);
-        _pageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip, _rows * CellDip + (_rows - 1) * GapDip) };
+        _pageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip, GridHeight) };
         _pageSlide?.Stop();
         ShowPage(Math.Min(_page, pages.Count - 1), animate: false);
     }
@@ -190,7 +235,7 @@ public sealed partial class NotchWindow : Window
 
     /// <summary>
     /// The page dots are stacked down the left edge, beside the cards, because the pages slide up and down. While editing they are also
-    /// where a card is dropped to go to another page, with one more for a new page.
+    /// where a card can be dropped to go to that page.
     /// </summary>
     private void BuildDots(int pageCount)
     {
@@ -210,14 +255,6 @@ public sealed partial class NotchWindow : Window
             _dots.Children.Add(hit);
         }
 
-        if (_editor is null || pageCount >= NotchLayout.MaxPages) return;
-        var plus = new Border
-        {
-            Child = new FontIcon { Glyph = "\uE710", FontSize = 8, Opacity = 0.3 }, Padding = new Thickness(3), Background = new SolidColorBrush(Colors.Transparent),
-        };
-        plus.PointerEntered += (_, _) => ShowHint("Página nova", "Solte um cartão aqui para levá-lo a uma página nova.");
-        plus.PointerExited += (_, _) => ShowHint(null, null);
-        _dots.Children.Add(plus);
     }
 
     private Button FooterButton(string glyph, string title, string summary)
@@ -241,7 +278,7 @@ public sealed partial class NotchWindow : Window
         if (string.IsNullOrEmpty(title))
         {
             if (_editor is null) return;
-            (title, summary) = ("Editando", "Arraste um cartão para mudar de lugar.");
+            (title, summary) = ("Editando", "Arraste um cartão; na borda de cima ou de baixo, muda de página.");
         }
         _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = title, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
         if (!string.IsNullOrEmpty(summary)) _hint.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = "  " + summary, Foreground = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)) });
@@ -252,6 +289,7 @@ public sealed partial class NotchWindow : Window
         if (_pages.Count == 0) return;
         int old = _page;
         _page = Math.Clamp(index, 0, _pages.Count - 1);
+        if (_page != old) EndTyping(giveFocusBack: true);
         HighlightDot(-1);
 
         // A change in the middle of another one: the earlier slide ends where it is, then this one starts from the settled state.
@@ -272,7 +310,7 @@ public sealed partial class NotchWindow : Window
     /// <summary>The next page comes up from below and the old one leaves upward; going back is the other way round.</summary>
     private void SlidePages(Grid from, Grid to, bool forward)
     {
-        double distance = _rows * CellDip + (_rows - 1) * GapDip + GapDip;
+        double distance = GridHeight + GapDip;
         var outgoing = new TranslateTransform();
         var incoming = new TranslateTransform { Y = forward ? distance : -distance };
         from.RenderTransform = outgoing;
@@ -314,7 +352,6 @@ public sealed partial class NotchWindow : Window
     /// <summary>Slides the panel down from the top edge of a screen. <paramref name="screen"/> is that screen's bounds in device pixels.</summary>
     public void Present(RectD screen, double scale)
     {
-        if (!IsShown) _heldRows = 0;
         var (w, h) = SizePx(scale);
         _width = w;
         _height = h;
@@ -347,6 +384,7 @@ public sealed partial class NotchWindow : Window
     public void Dismiss()
     {
         if (!IsShown || _hiding) return;
+        EndTyping(giveFocusBack: true);
         _hiding = true;
         Slide(AppWindow.Position.Y, _fromY, SlideOut);
     }
@@ -356,6 +394,7 @@ public sealed partial class NotchWindow : Window
     {
         _animation.Stop();
         _live.Stop();
+        EndTyping(giveFocusBack: true);
         _hiding = false;
         ShowHint(null, null);
         if (IsShown)
@@ -393,8 +432,6 @@ public sealed partial class NotchWindow : Window
 
     private void TickLive()
     {
-        // Released outside the panel: a window that never takes the focus may not be told.
-        if (_drag is not null && !NotchNative.IsPrimaryButtonDown()) EndDrag(null);
         var now = DateTime.Now;
         if (_page < _views.Count) foreach (var v in _views[_page]) v.Tick(now);
         if (Environment.TickCount64 - _lastSlow >= 1000) _ = RefreshSlowAsync();
