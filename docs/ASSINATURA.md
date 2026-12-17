@@ -43,6 +43,10 @@ executáveis do pacote e o `Setup.exe`. Para um serviço de nuvem, `--signTempla
 ```
 Para o Azure Artifact Signing, a esteira usa `signtool` com o *dlib* do serviço; a documentação da Microsoft descreve os parâmetros.
 
+O pacote leva também o **serviço de temperatura** (`sensors\Apparatus.Sensors.exe`, ver `docs/NOTCH.md`): o `vpk` o assina junto com os demais executáveis,
+e a cópia que vai para Arquivos de Programas já sai assinada. Sem assinatura, o aviso do Windows que pede permissão de administrador para instalar ou remover
+esse serviço mostra "Editor desconhecido" (e a remoção ao desinstalar o app mostra o mesmo aviso). Vale conferir a assinatura de `sensors\Apparatus.Sensors.exe` também.
+
 Depois de assinar: conferir com `signtool verify /pa /v <arquivo>` e, nos primeiros downloads, esperar o SmartScreen aprender.
 
 ## Recomendação para este projeto

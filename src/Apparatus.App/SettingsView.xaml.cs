@@ -39,9 +39,11 @@ public sealed partial class SettingsView : UserControl
         LoadFromSettings();
 
         _services.Index.StatusChanged += OnIndexStatusChanged;
+        _services.Settings.Changed += OnSettingsChangedForNotch;
         Closed += (_, _) =>
         {
             _services.Index.StatusChanged -= OnIndexStatusChanged;
+            _services.Settings.Changed -= OnSettingsChangedForNotch;
             if (_capturingShot) StopCapturingShot();
             _keyMenu.Dispose();
             if (_capturing)

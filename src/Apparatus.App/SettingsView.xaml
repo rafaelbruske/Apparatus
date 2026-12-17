@@ -807,6 +807,58 @@
                 </StackPanel>
             </Border>
 
+            <TextBlock Text="Temperaturas no notch" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <Border
+                Padding="16"
+                CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <TextBlock
+                        Text="Mostra a temperatura do processador e da placa de vídeo no cartão “Desempenho do PC”. Ler isso exige administrador, então ligar instala um pequeno serviço do Windows: o Windows pede permissão uma vez, e não pede de novo quando o app ou o PC reiniciam. O serviço só lê e responde, não recebe comandos, e só roda enquanto o cartão está sendo usado. Ao desinstalar o Apparatus o serviço também é removido (o Windows pede permissão de novo); se recusar, desligue aqui antes."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <ToggleSwitch x:Name="NotchTempSwitch" OnContent="Ligado" OffContent="Desligado" Toggled="OnNotchTemperaturesToggled" />
+                    <TextBlock x:Name="NotchTempStatus" FontSize="12" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <Button x:Name="NotchTempInstallButton" Content="Instalar o serviço" Visibility="Collapsed" Click="OnNotchTemperaturesInstall" />
+                        <Button x:Name="NotchTempRemoveButton" Content="Remover o serviço" Visibility="Collapsed" Click="OnNotchTemperaturesRemove" />
+                    </StackPanel>
+                    <StackPanel x:Name="NotchTempDriver" Spacing="8" Visibility="Collapsed">
+                        <TextBlock
+                            Text="A temperatura do processador precisa do driver PawnIO, de outro autor (namazso), que não está instalado neste computador e que o Apparatus não instala. A da placa de vídeo não precisa dele."
+                            FontSize="12"
+                            TextWrapping="Wrap" />
+                        <Button Content="Abrir o site do PawnIO" Click="OnNotchTemperaturesDriver" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <TextBlock Text="Previsão do tempo no notch" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <Border
+                Padding="16"
+                CornerRadius="8"
+                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                BorderThickness="1">
+                <StackPanel Spacing="12">
+                    <TextBlock
+                        Text="Ao buscar, o nome digitado é enviado ao Open-Meteo (open-meteo.com, dados sob CC BY 4.0). Depois, o notch envia só as coordenadas aproximadas da cidade escolhida, e apenas com o cartão do tempo à mostra. Sem cidade, nada é enviado."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <TextBlock x:Name="NotchCityCurrent" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBox x:Name="NotchCityBox" Header="Cidade" Width="260" KeyDown="OnNotchCityKeyDown" />
+                        <Button x:Name="NotchCitySearchButton" Content="Buscar" VerticalAlignment="Bottom" Click="OnNotchCitySearch" />
+                        <Button x:Name="NotchCityForgetButton" Content="Esquecer a cidade" VerticalAlignment="Bottom" Click="OnNotchCityForget" />
+                    </StackPanel>
+                    <StackPanel x:Name="NotchCityResults" Spacing="4" />
+                </StackPanel>
+            </Border>
+
             <TextBlock Text="Cartões do notch" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
             <Border
                 Padding="16"
@@ -816,7 +868,7 @@
                 BorderThickness="1">
                 <StackPanel Spacing="12">
                     <TextBlock
-                        Text="Cada página tem uma grade de 8 colunas por até 3 linhas. Os cartões ocupam o primeiro espaço livre, na ordem da lista; mudar o tamanho de um cartão pode empurrar os seguintes. Dá para passar de página com a roda do mouse ou clicando nos pontos do painel."
+                        Text="Cada página tem uma grade de 8 colunas por 2 linhas. Os cartões ocupam o primeiro espaço livre, na ordem da lista; mudar o tamanho de um cartão pode empurrar os seguintes. Dá para passar de página com a roda do mouse ou clicando nos pontos do painel."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />
@@ -824,9 +876,10 @@
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ComboBox x:Name="NotchAddBox" Header="Novo cartão" MinWidth="240" />
                         <Button Content="Adicionar" VerticalAlignment="Bottom" Click="OnNotchAddCard" />
-                        <Button Content="Nova página" VerticalAlignment="Bottom" Click="OnNotchAddPage" />
-                        <Button Content="Restaurar o padrão" VerticalAlignment="Bottom" Click="OnNotchRestore" />
+                        <Button Content="Adicionar em página nova" VerticalAlignment="Bottom" Click="OnNotchAddOnNewPage" />
                     </StackPanel>
+                    <!-- On its own line: beside the two "Adicionar" buttons it did not fit the card. -->
+                    <Button Content="Restaurar o padrão" Click="OnNotchRestore" />
                     <TextBlock x:Name="NotchCardsStatus" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

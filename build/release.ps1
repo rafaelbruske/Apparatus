@@ -40,6 +40,10 @@ if (Test-Path $publish) { Remove-Item $publish -Recurse -Force }
 dotnet publish src/Apparatus.App -c Release -r win-x64 --self-contained -p:Version=$Version -o $publish
 if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 
+# The temperature service: one file, in its own folder, installed only if the user switches temperatures on (docs\NOTCH.md).
+dotnet publish src/Apparatus.Sensors -c Release -p:Version=$Version -o (Join-Path $publish "sensors")
+if ($LASTEXITCODE -ne 0) { throw "publish of the temperature service failed" }
+
 # Licenses of what the installer carries (THIRD-PARTY-NOTICES.md explains why). The app's own license and the notices go next to the
 # program; the full texts of the .NET runtime and of the Windows App SDK come from the NuGet cache into a "licenses" folder.
 Copy-Item (Join-Path $root "LICENSE") $publish

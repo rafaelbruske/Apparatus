@@ -1,5 +1,6 @@
 using Apparatus.Core;
 using Apparatus.Core.Notch;
+using Apparatus.Core.Settings;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -8,6 +9,15 @@ namespace Apparatus.App;
 /// <summary>The "Notch" page of the settings window: switching it on, how it opens, and the pages and cards it shows.</summary>
 public sealed partial class SettingsView
 {
+    private List<NotchPage> _shownNotchPages = new();   // what the list of cards on this page was drawn from
+
+    /// <summary>The panel edits the same cards: the list follows them, or the next change made here would start from the old ones and undo that edit.</summary>
+    private void OnSettingsChangedForNotch(object? sender, AppSettings settings) => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!NotchLayout.Same(NotchWorkingCopy(), _shownNotchPages)) BuildNotchCards();
+        ShowNotchCity();
+    });
+
     private void LoadNotch()
     {
         var s = _services.Settings.Current;
@@ -18,6 +28,8 @@ public sealed partial class SettingsView
         NotchAddBox.ItemsSource = NotchCatalog.Kinds.Select(k => k.Name).ToList();
         NotchAddBox.SelectedIndex = 0;
         BuildNotchCards();
+        ShowNotchCity();
+        ShowNotchTemperatures();
     }
 
     private void OnNotchToggled(object sender, RoutedEventArgs e)
@@ -46,6 +58,60 @@ public sealed partial class SettingsView
 
     private void OnNotchPreview(object sender, RoutedEventArgs e) => _services.NotchHost?.Preview();
 
+    // ------------------------------------------------------------ the city of the weather card
+
+    private void ShowNotchCity()
+    {
+        var place = _services.Settings.Current.NotchWeatherPlace;
+        NotchCityCurrent.Text = place is null ? "Nenhuma cidade escolhida."
+            : place.Region.Length == 0 ? $"Cidade: {place.Name}" : $"Cidade: {place.Name} ({place.Region})";
+        NotchCityForgetButton.IsEnabled = place is not null;
+    }
+
+    private void OnNotchCityKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        OnNotchCitySearch(sender, e);
+    }
+
+    private async void OnNotchCitySearch(object sender, RoutedEventArgs e)
+    {
+        if (!NotchCitySearchButton.IsEnabled) return;
+        NotchCitySearchButton.IsEnabled = false;
+        NotchCityResults.Children.Clear();
+        try
+        {
+            var found = await NotchWeatherWeb.Client.SearchAsync(NotchCityBox.Text);
+            if (found.Count == 0) NotchCityResults.Children.Add(new TextBlock { Text = "Nenhuma cidade encontrada.", FontSize = 12, Opacity = 0.75 });
+            foreach (var place in found)
+            {
+                var pick = new Button { Content = place.Label };
+                pick.Click += (_, _) =>
+                {
+                    NotchCityResults.Children.Clear();
+                    NotchCityBox.Text = "";
+                    _services.ApplySettings(s => s.NotchWeatherPlace = place);
+                    ShowNotchCity();
+                };
+                NotchCityResults.Children.Add(pick);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLog.Warn($"Notch: searching for a city failed: {ex.Message}");
+            NotchCityResults.Children.Add(new TextBlock { Text = "Não foi possível buscar. Verifique a internet.", FontSize = 12, Opacity = 0.75 });
+        }
+        finally { NotchCitySearchButton.IsEnabled = true; }
+    }
+
+    private void OnNotchCityForget(object sender, RoutedEventArgs e)
+    {
+        NotchCityResults.Children.Clear();
+        _services.ApplySettings(s => s.NotchWeatherPlace = null);
+        ShowNotchCity();
+    }
+
     // ------------------------------------------------------------ the cards
 
     /// <summary>A copy of the saved pages that is safe to edit and that every edit below is applied to before it is saved.</summary>
@@ -61,7 +127,7 @@ public sealed partial class SettingsView
     private void BuildNotchCards()
     {
         NotchCardsHost.Children.Clear();
-        var pages = NotchWorkingCopy();
+        var pages = _shownNotchPages = NotchWorkingCopy();
         var actions = _services.Actions.All.OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var drives = DriveInfo.GetDrives().Select(d => d.Name.TrimEnd('\\')).ToList();
 
@@ -110,7 +176,28 @@ public sealed partial class SettingsView
         row.Children.Add(title);
 
         // What the kind needs to know.
-        if (kind.ArgLabel is not null)
+        if (kind.Id == NotchCatalog.App)
+        {
+            var apps = _services.Apps.All;
+            var box = new AutoSuggestBox { MinWidth = 260, PlaceholderText = "Nome do aplicativo", Text = card.Arg.Length == 0 ? "" : Apparatus.Core.Actions.AppSuggestions.NameOf(apps, card.Arg) ?? card.Arg };
+            box.TextChanged += (_, e) =>
+            {
+                if (e.Reason == AutoSuggestionBoxTextChangeReason.UserInput) box.ItemsSource = Apparatus.Core.Actions.AppSuggestions.Find(_services.Apps.All, box.Text).ToList();
+            };
+            box.SuggestionChosen += (_, e) => box.Text = ((Apparatus.Core.Actions.AppChoice)e.SelectedItem).Name;
+            box.QuerySubmitted += (_, e) =>
+            {
+                string typed = box.Text.Trim().Trim('"');
+                string? target = e.ChosenSuggestion is Apparatus.Core.Actions.AppChoice choice ? choice.Target
+                    : Apparatus.Core.Actions.AppSuggestions.Find(_services.Apps.All, typed, 1) is { Count: > 0 } found ? found[0].Target
+                    : NotchApps.IsLocalFile(typed) ? typed : null;
+                if (target is not null) EditNotchCard(page, index, c => c.Arg = target);
+                else NotchCardsStatus.Text = "Não achei esse aplicativo.";
+            };
+            Grid.SetColumn(box, 2);
+            row.Children.Add(box);
+        }
+        else if (kind.ArgLabel is not null)
         {
             var pick = new ComboBox { MinWidth = 170, PlaceholderText = kind.ArgLabel };
             if (kind.Id == NotchCatalog.Action)
@@ -182,6 +269,7 @@ public sealed partial class SettingsView
         var pages = NotchWorkingCopy();
         if (page >= pages.Count || index >= pages[page].Cards.Count) return;
         edit(pages[page].Cards[index]);
+        _shownNotchPages = pages;
         _services.ApplySettings(s => s.NotchPages = pages);   // the list on screen already shows this change: no rebuild, or the pick would close
     }
 
@@ -192,22 +280,18 @@ public sealed partial class SettingsView
         SaveNotchPages(pages);
     }
 
-    private void OnNotchAddCard(object sender, RoutedEventArgs e)
+    private void OnNotchAddCard(object sender, RoutedEventArgs e) => AddNotchCard(NotchLayout.Add);
+
+    private void OnNotchAddOnNewPage(object sender, RoutedEventArgs e) => AddNotchCard(NotchLayout.AddOnNewPage);
+
+    private void AddNotchCard(Func<List<NotchPage>, NotchCard, bool> add)
     {
         if (NotchAddBox.SelectedIndex < 0) return;
         var kind = NotchCatalog.Kinds[NotchAddBox.SelectedIndex];
         string arg = kind.Id == NotchCatalog.Disk ? "C:" : "";
         var pages = NotchWorkingCopy();
-        bool added = NotchLayout.Add(pages, NotchCatalog.NewCard(kind.Id, arg));
+        bool added = add(pages, NotchCatalog.NewCard(kind.Id, arg));
         SaveNotchPages(pages, added ? null : $"Não há mais espaço: o notch tem no máximo {NotchLayout.MaxPages} páginas.");
-    }
-
-    private void OnNotchAddPage(object sender, RoutedEventArgs e)
-    {
-        var pages = NotchWorkingCopy();
-        if (pages.Count >= NotchLayout.MaxPages) { NotchCardsStatus.Text = $"O notch tem no máximo {NotchLayout.MaxPages} páginas."; return; }
-        pages.Add(new NotchPage());
-        SaveNotchPages(pages);
     }
 
     private void OnNotchRestore(object sender, RoutedEventArgs e) => SaveNotchPages(NotchLayout.CreateDefault(), "Os cartões voltaram ao padrão.");

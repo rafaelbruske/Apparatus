@@ -74,19 +74,27 @@ public sealed class NotchEditor
     }
 
     /// <summary>
-    /// Takes a card to the end of another page; <paramref name="target"/> equal to the number of pages makes a new one. Returns the page
-    /// the card ended up on (its index changes when the page it left goes away), or null when nothing moved.
+    /// Takes a card to the end of another page. A <paramref name="target"/> one past the last page makes a new one there, and -1 makes a
+    /// new one before the first. Returns the page the card ended up on (indices change when the page it left goes away), or null when
+    /// nothing moved: no room, too many pages, or the card would end up where it was.
     /// </summary>
     public int? MoveToPage(int page, int card, int target)
     {
-        if (!Has(page, card) || target == page || target < 0 || target > Pages.Count) return null;
+        if (!Has(page, card) || target == page || target < -1 || target > Pages.Count) return null;
         var moving = Pages[page].Cards[card];
         NotchPage to;
-        if (target == Pages.Count)
+        if (target == -1 || target == Pages.Count)
         {
-            // A card alone on its page going to a new one would change nothing.
-            if (Pages.Count >= NotchLayout.MaxPages || Pages[page].Cards.Count == 1) return null;
-            Pages.Add(to = new NotchPage());
+            // A card alone on the page at that end would only get the same page again; alone elsewhere, its page goes away.
+            bool alone = Pages[page].Cards.Count == 1;
+            if (alone ? page == (target < 0 ? 0 : Pages.Count - 1) : Pages.Count >= NotchLayout.MaxPages) return null;
+            to = new NotchPage();
+            if (target < 0)
+            {
+                Pages.Insert(0, to);
+                page++;
+            }
+            else Pages.Add(to);
         }
         else
         {
@@ -104,6 +112,46 @@ public sealed class NotchEditor
     private void Repack()
     {
         if (Pages.Any(p => NotchLayout.Arrange(Sizes(p)).Any(spot => spot is null))) Pages = NotchLayout.Normalize(Pages);
+    }
+
+    /// <summary>
+    /// Carries a card one page on in a direction (1 forward, -1 back): to the next page there with room for it, or else to a new page
+    /// past that end. Returns the page it ended up on, or null when there is nowhere to go.
+    /// </summary>
+    public int? Flip(int page, int card, int direction)
+    {
+        if (!Has(page, card) || direction is not (1 or -1)) return null;
+        for (int target = page + direction; target >= 0 && target < Pages.Count; target += direction)
+        {
+            if (MoveToPage(page, card, target) is { } moved) return moved;
+        }
+        return MoveToPage(page, card, direction > 0 ? Pages.Count : -1);
+    }
+
+    /// <summary>Puts a page, with its cards, at another place among the pages. False when nothing moved.</summary>
+    public bool MovePage(int from, int to)
+    {
+        if (from < 0 || from >= Pages.Count || to < 0 || to >= Pages.Count || from == to) return false;
+        var page = Pages[from];
+        Pages.RemoveAt(from);
+        Pages.Insert(to, page);
+        return true;
+    }
+
+    /// <summary>Removes a page and the cards on it. The only page stays.</summary>
+    public bool RemovePage(int page)
+    {
+        if (page < 0 || page >= Pages.Count || Pages.Count == 1) return false;
+        Pages.RemoveAt(page);
+        return true;
+    }
+
+    /// <summary>Changes what a card needs to know (the drive it shows, the action it runs). False when nothing changed.</summary>
+    public bool SetArg(int page, int card, string arg)
+    {
+        if (!Has(page, card) || Pages[page].Cards[card].Arg == arg) return false;
+        Pages[page].Cards[card].Arg = arg;
+        return true;
     }
 
     private bool Has(int page, int card) => page >= 0 && page < Pages.Count && card >= 0 && card < Pages[page].Cards.Count;

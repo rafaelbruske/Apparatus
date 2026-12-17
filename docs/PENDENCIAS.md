@@ -320,10 +320,20 @@ Pendências do módulo (atualizado em 25/11/2026):
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
 - **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Edição pelo lápis:** protótipo feito em 16/12/2026
-  (arrastar, mudar de página, tamanho, remover, adicionar, concluir e cancelar). Falta nele: escolher a unidade do cartão de disco; reordenar e apagar
-  páginas; cancelar sozinho se o notch for desligado durante a edição; e a página Configurações → Notch, aberta ao mesmo tempo, não se atualiza e a
-  próxima mudança feita nela parte da lista antiga. Na lista das configurações, "Nova página" vazia some se o próximo cartão couber na página 1.
-  **Falta também:** cartões de notas e de tarefas; métricas do PC e previsão do tempo (abaixo); verificar o que a lista
+  (arrastar, mudar de página pelas bordas, tamanho, remover, adicionar, concluir e cancelar). No mesmo dia saíram as falhas anotadas nele: trocar a
+  ação de um cartão, reordenar e apagar páginas pelo painel, cancelar ao desligar o notch, a lista das configurações acompanhar o painel (e a
+  edição recomeçar se os cartões mudarem nas configurações) e "Adicionar em página nova" no lugar do botão "Nova página", que não mostrava nada.
+  Esses ajustes foram vistos na tela (ver `NOTCH.md`).
+  **Depois disso (16/12/2026):** cartões de nota, tarefas, desempenho do PC e previsão do tempo (detalhes em `NOTCH.md`). Ficaram de fora:
+  notas e tarefas no backup e na sincronização; escolher a
+  unidade °F.
+  **Cartões "Desligar o PC" e "Abrir um aplicativo" (17/12/2026):** feitos e testados em unidade (analisador de horário e duração, registro do agendado);
+  vistos na tela só depois da liberação do dono (ver `NOTCH.md`). Fica de fora: perceber um desligamento cancelado por fora do cartão.
+  Aviso opcional por notificação alguns minutos antes de desligar (1, 5, 10 ou 15): ver a seção "Desligar o PC" de `NOTCH.md`.
+  **Temperaturas (16/12/2026):** feitas por um serviço do Windows opcional (ver `NOTCH.md`); instalar, ler e remover vistos funcionando.
+  **Falta verificar:** o aviso de permissão (e a recusa), atualizar o serviço e a temperatura do processador com o driver PawnIO, que o
+  Apparatus não instala. **Feito em 17/12/2026 e visto funcionando chamando o gancho à mão:** remover o serviço ao desinstalar o app (ver `NOTCH.md`; falta só desinstalar de verdade).
+  **Não feito:** assinar os executáveis (sem certificado; `docs/ASSINATURA.md`). **Falta:** verificar o que a lista
   "Não verificado" de `NOTCH.md` aponta (mídia tocando, ação do usuário, segunda tela e DPI, jogo em tela cheia, memória). A curva de baixo é uma região
   sem suavização; se incomodar, o caminho é transparência por pixel, bem mais trabalho. **Registro original da ideia:**
 - **Ideia original do "notch" (11/12/2026, do dono; ampliada em 15/12/2026):** ao encostar o mouse no centro da borda
@@ -355,7 +365,8 @@ Pendências do módulo (atualizado em 25/11/2026):
       com o driver, sem administrador.
     - **Temperatura da CPU e demais sensores (decisão do dono, 15/12/2026): usar o pacote LibreHardwareMonitor, não o HWiNFO64.** O Windows não
       expõe a temperatura de forma confiável, e o dono escolheu embutir o LibreHardwareMonitor (biblioteca `LibreHardwareMonitorLib`). A integração com
-      o HWiNFO64 (memória compartilhada e reinício automático a cada 12 horas) **foi descartada**. A decidir ao implementar: a leitura de vários sensores
+      o HWiNFO64 (memória compartilhada e reinício automático a cada 12 horas) **foi descartada**. Feito em 16/12/2026 (serviço do Windows, ver
+      `NOTCH.md`); o que se sabia antes: a leitura de vários sensores
       exige administrador e um driver, e o Apparatus roda sem elevação; o caminho provável é um processo auxiliar elevado, que pede a permissão do
       Windows e só roda com o recurso ligado, ou aceitar só os sensores que a biblioteca lê sem administrador. A licença do pacote (MPL 2.0) e a
       dependência entram em `THIRD-PARTY-NOTICES.md` e em `third-party-licenses.json` (e o instalador já tem ~80 MB: medir o acréscimo).
@@ -584,7 +595,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1335 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1477 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

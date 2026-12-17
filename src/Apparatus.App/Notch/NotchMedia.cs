@@ -6,7 +6,7 @@ using Windows.Storage.Streams;
 namespace Apparatus.App;
 
 /// <summary>What the system says is playing right now.</summary>
-public sealed record MediaSnapshot(string Title, string Artist, bool Playing, TimeSpan Position, TimeSpan Duration);
+public sealed record MediaSnapshot(string Title, string Artist, bool Playing, TimeSpan Position, TimeSpan Duration, string Album = "");
 
 /// <summary>
 /// Reads and drives the media session Windows shows in its own volume flyout (Spotify, browsers, players). The session manager is
@@ -17,9 +17,25 @@ public sealed class NotchMedia
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private bool _requested;
     private string _thumbKey = "";
-    private BitmapImage? _thumb;
 
-    public BitmapImage? Thumbnail => _thumb;
+    private IRandomAccessStreamReference? _reference;
+    private readonly Dictionary<int, BitmapImage?> _backdrops = new();
+
+    /// <summary>
+    /// The cover decoded at a few pixels wide: stretched over the whole card it is a soft blur, which takes no effect library (the usual
+    /// ones are a package of their own) and costs next to nothing. Kept per width until the track changes.
+    /// </summary>
+    public async Task<BitmapImage?> BackdropAsync(int width)
+    {
+        if (_reference is null) return null;
+        if (_backdrops.TryGetValue(width, out var kept)) return kept;
+        var reference = _reference;
+        var image = await LoadThumbnailAsync(reference, width);
+        // The track may have changed while it loaded: that picture belongs to the one before.
+        if (!ReferenceEquals(reference, _reference)) return null;
+        _backdrops[width] = image;
+        return image;
+    }
 
     /// <summary>The current media, or null when nothing is playing or the system has no session.</summary>
     public async Task<MediaSnapshot?> ReadAsync()
@@ -32,7 +48,7 @@ public sealed class NotchMedia
                 _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
             }
             var session = _manager?.GetCurrentSession();
-            if (session is null) { _thumb = null; _thumbKey = ""; return null; }
+            if (session is null) { _reference = null; _backdrops.Clear(); _thumbKey = ""; return null; }
 
             var props = await session.TryGetMediaPropertiesAsync();
             var info = session.GetPlaybackInfo();
@@ -49,9 +65,10 @@ public sealed class NotchMedia
             if (key != _thumbKey)
             {
                 _thumbKey = key;
-                _thumb = await LoadThumbnailAsync(props.Thumbnail);
+                _reference = props.Thumbnail;
+                _backdrops.Clear();
             }
-            return new MediaSnapshot(props.Title ?? "", props.Artist ?? "", playing, position < TimeSpan.Zero ? TimeSpan.Zero : position, duration < TimeSpan.Zero ? TimeSpan.Zero : duration);
+            return new MediaSnapshot(props.Title ?? "", props.Artist ?? "", playing, position < TimeSpan.Zero ? TimeSpan.Zero : position, duration < TimeSpan.Zero ? TimeSpan.Zero : duration, props.AlbumTitle ?? "");
         }
         catch (Exception ex)
         {
@@ -78,13 +95,13 @@ public sealed class NotchMedia
         }
     }
 
-    private static async Task<BitmapImage?> LoadThumbnailAsync(IRandomAccessStreamReference? reference)
+    private static async Task<BitmapImage?> LoadThumbnailAsync(IRandomAccessStreamReference? reference, int pixels)
     {
         if (reference is null) return null;
         try
         {
             using var stream = await reference.OpenReadAsync();
-            var image = new BitmapImage { DecodePixelWidth = 160 };
+            var image = new BitmapImage { DecodePixelWidth = pixels };
             await image.SetSourceAsync(stream);
             return image;
         }

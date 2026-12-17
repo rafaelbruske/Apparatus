@@ -115,6 +115,21 @@ pasta e endereço web comuns continuam como antes.
 - **Verificado contra o GitHub (08/12/2026, pelo dono):** o app instalado na 0.9.28 se atualizou para a 0.9.29 publicada.
 - **Não verificado:** a aparência com o tema claro e com DPI alto e a verificação feita pelo temporizador diário ("Verificar agora" usa o mesmo caminho).
 
+## Rascunho das notas da 0.9.34 (o notch)
+
+As notas da release saem dos títulos dos pull requests (`.github/release.yml`); para o que precisa de explicação, acrescente este texto à release publicada:
+
+> **Notch:** painel que desce do topo da tela, com cartões em páginas: timer, mídia, área de transferência, relógio, data, contador, disco, nota, tarefas,
+> desempenho do PC, previsão do tempo, desligar o PC (com aviso opcional), atalhos e aplicativos. O lápis edita o painel no próprio painel. Opcional, desligado
+> por padrão.
+>
+> **Temperaturas (opcional):** ligar instala um pequeno serviço do Windows, que pede permissão de administrador uma vez. **A temperatura da placa de vídeo
+> funciona assim; a do processador também precisa do driver [PawnIO](https://pawnio.eu), que você instala por conta própria** (o Apparatus não o instala).
+> Desinstalar o Apparatus remove o serviço, e o Windows pede permissão de novo. Os executáveis ainda não são assinados, então o aviso de permissão mostra
+> "Editor desconhecido".
+>
+> **Desligar o PC:** o Windows fecha os programas abertos sem perguntar se quer salvar.
+
 ## Ideias para depois
 
 - **Pacote delta** (atualização de poucos MB em vez de ~75 MB): agora que existe uma release feita pelo workflow, baixar a release anterior com

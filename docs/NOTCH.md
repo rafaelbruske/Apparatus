@@ -16,34 +16,99 @@ Painel que desce do centro da borda de cima da tela quando o mouse para ali, com
    pontinhos troca de página, com a página nova subindo de baixo (e descendo de cima ao voltar). No canto de baixo à esquerda fica o **lápis** e no
    canto de baixo à direita a **engrenagem**. O lápis liga o **modo de edição** (abaixo); a engrenagem abre Configurações → Notch.
 6. **Dicas:** ao passar o mouse sobre um botão ou cartão, o nome (em negrito) e uma frase sobre o que ele faz aparecem na **faixa central de baixo**
-   do painel, em vez de uma dica flutuante. Por isso os cartões pequenos (busca, captura) mostram só o ícone.
+   do painel, em vez de uma dica flutuante. Por isso os cartões pequenos (busca, captura) mostram só o ícone. Todo cartão tem dica no corpo
+   inteiro; um botão ou item dentro dele tem a sua, e ao sair dele volta a do cartão (conferido na tela em 16/12/2026, passando o mouse por cada tipo
+   menos o de ação salva).
 
 ### Cartões
 
-Grade de 8 colunas por até 3 linhas por página, até 5 páginas. Cada tipo aceita alguns tamanhos.
+Grade de 8 colunas por 2 linhas por página, até 5 páginas. O painel tem sempre o mesmo tamanho (760 × 236 a 100 %), com poucos ou muitos cartões, no uso
+normal e na edição (decisão do dono, 16/12/2026). Cartões que um arquivo antigo guardava numa terceira linha passam para a página seguinte. Cada tipo aceita alguns tamanhos.
 
 | Cartão | O que faz |
 |---|---|
 | Timer | Contagem regressiva (25 min de início): iniciar/pausar, zerar, ±5 min. Ao chegar a zero, uma notificação do Windows. Continua contando com o painel fechado. |
-| Mídia que está tocando | Título, artista, capa, barra de progresso e anterior/tocar/próxima, da sessão de mídia do Windows (Spotify, navegadores, players). |
+| Mídia que está tocando | Título, artista, capa, barra de progresso com o tempo tocado e o total da faixa, e anterior/tocar/próxima, da sessão de mídia do Windows (Spotify, navegadores, players). Só aparece o que o programa **publica** para o Windows (o mesmo que o controle de volume mostra): um player que não se registra ali não aparece. Título, artista e álbum aparecem cada um com seu ícone, em fonte um pouco maior, e no cartão 2×2 cada um pode ocupar até 2 linhas quando é longo (nos cartões de uma linha, o álbum vem depois do artista, tudo numa linha). O Windows **não informa o ano**: ele só aparece se o player o puser no título do álbum ("Álbum (2019)"). A capa é o fundo do cartão, desfocada; o nível se escolhe no lápis (abaixo). |
 | Área de transferência | Os últimos itens do histórico do Apparatus; clicar copia de novo. |
 | Relógio | Analógico (2×2) ou digital. |
 | Data | Dia, mês e dia da semana. |
 | Contador | + e −; clicar no número zera. O valor vale só enquanto o Apparatus roda. |
-| Espaço em disco | Livre e total de uma unidade. |
+| Espaço em disco | Livre e total de uma unidade, com o ícone de disco. A unidade é escolhida na edição do painel ou em Configurações → Notch. |
 | Busca, Captura de tela, Configurações | Atalhos para o lançador, a captura e as configurações (o cartão "Configurações" não vem mais no padrão: a engrenagem do canto o substitui). |
+| Nota rápida | Um texto livre, guardado ao digitar. Uma só nota, mostrada por todos os cartões de nota. |
+| Tarefas | Lista curta: escrever e Enter acrescenta; clicar marca; × apaga; o botão do alto limpa as concluídas. Uma só lista, até 50 itens. |
+| Desempenho do PC | Uso de CPU e memória; no cartão alto, também placa de vídeo e velocidade da rede. Lido só com o cartão à mostra, sem administrador. Com as temperaturas ligadas (abaixo), mostra também os °C. A placa de vídeo aparece como "—" enquanto o Windows não informar uso acima de zero (drivers antigos, como o de uma GeForce G210, nunca informam). |
+| Previsão do tempo | O tempo agora na cidade escolhida em Configurações → Notch ou na edição do painel (lupa); no cartão alto, também os dois dias seguintes. |
 | Uma das suas ações | Roda uma ação salva (guardada pelo identificador da ação, o mesmo em todos os computadores). |
+| Desligar o PC | Agenda o desligamento do Windows: **Daqui a** um tempo (`30`, `45 min`, `1:30`, `1h30`; de 1 minuto a 24 horas) ou **Às** um horário (`17:30`, `17h30`, `17`; a próxima vez que o relógio marcar, hoje ou amanhã). Com algo agendado, o cartão mostra a hora e quanto falta, com **Cancelar**. Só no tamanho 2×2. |
+| Abrir um aplicativo | O ícone de um aplicativo instalado (ou de um programa pelo caminho); clicar abre o programa e recolhe o painel. No tamanho largo mostra também o nome. Sem aplicativo escolhido, clicar abre Configurações → Notch. |
+
+### Desligar o PC
+- O cartão usa o próprio `shutdown.exe` do Windows (`/s /t <segundos>`, pelo caminho completo da pasta do sistema, sem janela): **quem conta o tempo é o
+  Windows**, então o desligamento acontece mesmo se o Apparatus for fechado. O horário agendado fica em `notch-shutdown.json` (pasta de dados do
+  usuário, fora do backup e da sincronização) só para o cartão se lembrar dele ao abrir de novo.
+- **Atenção:** com tempo maior que zero o Windows força o fechamento dos programas abertos, **sem perguntar se quer salvar**. O cartão avisa disso
+  enquanto há algo agendado.
+- **Aviso antes de desligar (opcional):** o botão com um sino, no alto do cartão, passa por *sem aviso*, 1, 5, 10 e 15 minutos antes. Com um aviso
+  escolhido, o Apparatus manda uma notificação do Windows ("O PC vai desligar… faltam N min") naquele momento, **mesmo com o painel fechado** (quem
+  espera é o `NotchService`, não o cartão). A escolha é lembrada para a próxima vez e vem em *sem aviso*. Se o desligamento está mais perto que o
+  aviso pedido (15 min de aviso para daqui a 10), não há aviso e o cartão mostra "Sem aviso". Fechando e abrindo o Apparatus com algo agendado, o
+  aviso ainda por vir é rearmado; o que passou com o programa fechado não é dado depois. Cancelar o desligamento cancela o aviso. Com o aviso já dado,
+  o cartão mostra "Avisado". A notificação é do tipo balão da bandeja, que não tem botões:
+  em vez disso, **clicar nela cancela o desligamento** (o texto diz "Clique aqui para cancelar") e o próprio Windows confirma ("Logoff cancelado"); o Apparatus só avisa se o cancelamento falhar.
+  Se o desligamento já não existir quando se clica (passou ou foi cancelado), o clique não faz nada. Um botão de verdade exigiria outro tipo de
+  notificação (do Windows App SDK, com registro do aplicativo), não feito. O Windows liga o clique ao ícone, não a uma notificação: vale o clique da
+  última notificação mostrada.
+- Agendar de novo troca o desligamento anterior (o cartão cancela o que estava marcado e marca o novo). **Cancelar** roda `shutdown /a`.
+- Limite conhecido: se o desligamento for cancelado por fora (`shutdown /a` no terminal), o cartão não percebe e continua mostrando a contagem
+  até a hora passar.
+
+### Cartão de mídia: capa de fundo (17/12/2026)
+- A capa é sempre o fundo do cartão inteiro, desfocada, com título, artista, álbum, tempos, barra e botões por cima. (Houve, nos instaladores de teste 13 a 15,
+  um modo com a capa pequena ao lado do texto e uma escolha entre os dois; foi retirado a pedido do dono.)
+- **Nível do desfoque**, por cartão, no modo de edição: o cartão ganha uma engrenagem (canto de baixo, à esquerda) que abre "Desfoque da capa do cartão de
+  mídia" com 20 (padrão), 40, 60, 80 e 100 %. Fica no argumento do cartão (vazio é 20 %; `cover:80` é 80 %; um `cover` salvo pelos testes antigos também vale
+  20 %; `NotchMediaLook` no núcleo, com testes), então segue o Concluir/Cancelar da edição e a cópia de ajustes junto com os cartões. Não há opção em
+  Configurações → Notch.
+- O desfoque não usa biblioteca de efeitos: a capa é decodificada com poucos pixels de largura (160 px a 0 % até 8 px a 100 %, caindo por um fator constante a
+  cada passo) e esticada sobre o cartão, onde a ampliação suave faz o borrão. Fica com metade da opacidade sobre o fundo escuro do painel, o que também
+  escurece a imagem para o texto continuar legível. O fundo é do próprio cartão arredondado, então mantém os cantos.
+- Com as 3 informações em até 2 linhas cada, o texto é o que cede: a barra e os botões ficam no lugar (o cartão usa linhas de grade, e o texto ocupa o que sobra).
+- O tempo tocado e o total da faixa aparecem também no cartão 2×2 (nos de uma linha já apareciam como "1:23 / 3:45").
+
+### Digitar no painel (nota e tarefas)
+
+O painel nunca toma o foco, e sem o foco um campo de texto não recebe o teclado. Por isso, **só ao clicar num campo** o painel passa a ser a
+janela ativa: ele fica aberto enquanto se digita e devolve o foco ao programa anterior com **Esc**, ao trocar de página ou ao recolher. Clicar em
+outra janela também encerra a digitação. A nota e as tarefas ficam em `notch-notes.json`, na pasta de configuração, e **não entram no backup nem
+na sincronização**.
+
+### Previsão do tempo e o que sai do PC
+
+Nada é enviado até o usuário buscar uma cidade, em Configurações → Notch ou no lápis do painel. A busca manda o nome digitado ao **Open-Meteo**; depois vão só as
+coordenadas, arredondadas a duas casas (cerca de 1 km), no máximo a cada 30 minutos e apenas com o cartão à mostra. Sem chave e sem conta. O
+serviço é gratuito para uso não comercial e os dados são CC BY 4.0, por isso o crédito aparece nas configurações e na dica do cartão.
 
 ### Modo de edição (lápis), protótipo de 16/12/2026
 
 O próprio painel vira o editor: os cartões param de funcionar, ganham contorno tracejado e uma alça, e o painel fica aberto até a pessoa terminar.
 
 - **Arrastar** um cartão muda o lugar dele na ordem; os outros se ajeitam enquanto se arrasta, e uma moldura na cor de destaque mostra onde ele cai.
-- **Soltar numa bolinha** da lateral leva o cartão para aquela página; o **+** abaixo delas cria uma página.
+- **Segurar o cartão na borda de cima ou de baixo** (ou além dela) por meio segundo passa para a página anterior ou seguinte que tenha lugar, levando
+  o cartão; passando da primeira ou da última, cria uma página. Continuando ali, segue virando. **Soltar numa bolinha** da lateral também leva o
+  cartão para aquela página.
 - **×** remove; o botão no canto de baixo passa para o próximo tamanho que o tipo aceita e que cabe na página.
-- **Adicionar** abre o catálogo dentro do painel (para "Uma das suas ações", depois se escolhe a ação; o disco entra como `C:`).
-- **Concluir** salva; **Cancelar** descarta tudo. Depois de qualquer um dos dois o painel mantém a altura da edição até fechar, para os botões não
-  saírem de baixo do ponteiro.
+- **Adicionar** abre o catálogo dentro do painel, em 2 linhas de 9 (cabem 18 tipos; hoje são 17). Para "Uma das suas ações", "Espaço em disco" e "Abrir um
+  aplicativo", depois se escolhe a ação, a unidade ou o aplicativo (lista que se filtra ao digitar; Enter escolhe o primeiro, ou aceita o caminho de um
+  programa em disco local). Um cartão de disco já no painel tem um botão para trocar de unidade, um cartão de ação, um para trocar a ação, e um
+  cartão de aplicativo, um para trocar o aplicativo. O **cartão do tempo** tem um botão com uma
+  lupa que abre, no próprio painel, a busca de cidade (digitar o nome, Enter, escolher na lista); a cidade escolhida só vale ao **Concluir**,
+  como os cartões, e **Cancelar** a descarta. Também continua possível escolher em Configurações → Notch.
+- O **botão de página**, ao lado de "Adicionar", leva a página à mostra para antes ou depois, ou a remove junto com os cartões dela (a única
+  página não sai). "Cancelar" traz tudo de volta.
+- Se o notch for **desligado** nas configurações durante a edição, ela é cancelada. Se os **cartões** mudarem lá, a edição recomeça deles (e a
+  faixa de baixo avisa), para o "Concluir" não desfazer a mudança.
+- **Concluir** salva; **Cancelar** descarta tudo.
 
 Os cartões continuam sem posição fixa: cada um ocupa o primeiro espaço livre, na ordem. Por isso não dá para deixar buracos, e um lugar pedido que
 nenhuma ordem alcança deixa o cartão onde estava.
@@ -52,8 +117,48 @@ nenhuma ordem alcança deixa o cartão onde estava.
 
 Liga/desliga; tempo parado para abrir; largura da faixa no topo; telas (todas ou só a principal); **"Mostrar por alguns segundos"** (para ver
 como ficou, mesmo com o notch desligado); e a lista de páginas e cartões, com adicionar, remover, subir/descer, trocar o tamanho e escolher a
-unidade (disco) ou a ação. Os cartões ocupam o primeiro espaço livre, na ordem da lista. O grupo "Notch" também entra na cópia de ajustes entre
+unidade (disco) ou a ação. Os cartões ocupam o primeiro espaço livre, na ordem da lista; **"Adicionar em página nova"** põe o cartão sozinho numa
+página depois das outras (uma página vazia não é guardada). A lista acompanha o que for editado no painel. O grupo "Notch" também entra na cópia de ajustes entre
 computadores (Backup e sincronização).
+
+## Temperaturas (opcional, 16/12/2026)
+
+Em **Configurações → Notch → Temperaturas no notch** (desligado). Mostra a temperatura do processador e, no cartão alto, a da placa de vídeo, no
+cartão "Desempenho do PC". Ler sensores exige administrador, e o Apparatus roda sem elevação; por isso a leitura fica num programa à parte,
+`sensors\Apparatus.Sensors.exe`, instalado como **serviço do Windows** (`ApparatusSensors`).
+
+- **Uma permissão só:** ligar pede a permissão do Windows uma vez; o programa é copiado para `Arquivos de Programas\Apparatus Sensors` e o
+  serviço é registrado. Reiniciar o app ou o PC não pede de novo. Pede outra vez quando o serviço muda numa atualização (botão "Atualizar o
+  serviço") e para removê-lo (ao desligar).
+- **Só responde:** o serviço escreve uma linha com as temperaturas em um pipe local (`\\.\pipe\Apparatus.Sensors`) e **nunca lê** o que o
+  cliente manda. O pipe é de saída, recusa acesso pela rede e só a conta de quem instalou pode ler. Essa conta pode iniciar e consultar o serviço,
+  não pará-lo nem alterá-lo.
+- **Só quando usado:** o app inicia o serviço quando o cartão aparece; ele se encerra depois de 2 minutos sem pedidos.
+- **Driver PawnIO:** a temperatura do **processador** precisa do driver [PawnIO](https://pawnio.eu/), de outro autor (namazso). O Apparatus **não o
+  instala nem o distribui** (as páginas oficiais não dizem se o instalador pode ser redistribuído, e baixar e executar um instalador elevado seria
+  um risco a mais); as configurações avisam quando ele falta e abrem o site oficial. A da **placa de vídeo** não precisa dele.
+- **Licenças (17/12/2026):** os pacotes do serviço e os módulos do PawnIO estão no Sobre e em `THIRD-PARTY-NOTICES.md`; os dados do tempo do Open-Meteo entram
+  também, como "Open-Meteo, dados do tempo" (CC BY 4.0, com o texto da licença), porque a licença pede a atribuição. Um teste confere que as duas listas coincidem.
+- **Desinstalação (17/12/2026):** o gancho de desinstalação do Velopack (`OnBeforeUninstallFastCallback`, em `Program.cs`) chama
+  `NotchTemperatures.RemoveForUninstall()`. Se o serviço ou a pasta em Arquivos de Programas existem, copia o programa que vem com o app para uma pasta própria no
+  temporário (`ApparatusSensorsRemoval-<32 hex>`; a pasta do app é apagada logo depois, e a cópia instalada não apaga a si mesma) e a roda com
+  `--uninstall` **com permissão de administrador** (o Windows pergunta, como ao instalar), **sem esperar** a resposta. Ela remove o serviço e a pasta instalada e,
+  por fim, apaga a própria pasta temporária (um `cmd` de poucos segundos; só apaga uma pasta com exatamente esse nome, `SensorProtocol.IsRemovalFolder`).
+  Se a pessoa recusar, ou demorar além do tempo que o Velopack dá ao gancho (cerca de 30 s), o serviço fica: `sc.exe delete ApparatusSensors` num terminal de
+  administrador e apagar a pasta `Apparatus Sensors` em Arquivos de Programas. A atualização do app **não** passa por esse gancho. Desligar a chave antes de desinstalar continua funcionando.
+  **Visto funcionando (17/12/2026, com a liberação do dono):** com o serviço do próprio dono instalado, rodei o gancho pela cópia de desenvolvimento
+  (`Apparatus.exe --veloapp-uninstall 0.9.34`): terminou com código 0 sem esperar, o serviço e a pasta em Arquivos de Programas sumiram em segundos (o Windows
+  desta máquina eleva sem perguntar, então o aviso de permissão não apareceu) e a pasta temporária se apagou sozinha. O gancho também apaga a entrada de
+  início com o Windows, como previsto; depois a restaurei e reinstalei o serviço com a cópia do app instalado (mesma ACL, mesmo caminho, parado, sob demanda).
+  **Não visto:** a desinstalação pelo Windows de um app realmente instalado (o gancho foi chamado à mão, não pelo `Update.exe`), a recusa do aviso de permissão e
+  a espera de 30 s do Velopack.
+- **Limite conhecido:** no momento em que a permissão é pedida, o programa que será elevado está na pasta do usuário (como todo o app), e sem
+  assinatura de código o Windows mostra "editor desconhecido". Depois de instalado, o serviço só roda a cópia em Arquivos de Programas.
+- **Outra conta no mesmo PC:** o serviço atende a conta que o instalou; outra conta precisa instalar de novo (e passa a ser a atendida).
+
+Para mudar o serviço: aumentar `SensorProtocol.Revision`, senão quem já instalou não recebe a oferta de atualização. O serviço é publicado em um
+arquivo só, aparado apenas no runtime do .NET (13 MB; o instalador cresceu cerca de 8 MB). `Apparatus.Sensors.exe --console` serve o mesmo pipe
+sem administrador, para conferir a leitura.
 
 ## Como é feito
 
@@ -69,11 +174,63 @@ computadores (Backup e sincronização).
   borda suave, então a curva **não tem suavização** (ver `PENDENCIAS.md`).
 - **Edição:** `NotchEditor` (Core, com testes) trabalha numa cópia das páginas e garante que todo cartão continue com lugar (tirar ou reordenar pode
   deixar um sem espaço, pela regra do primeiro espaço livre). A camada de edição fica em `NotchWindow.Edit.cs`.
-  - **Arraste com eventos de ponteiro**, não com `GridView`: a reordenação dele só vale para itens de tamanho uniforme, e o `ItemsRepeater` não traz
-    arraste. Uma ideia avaliada em 16/12/2026 sugeria um dos dois; o resto dela (editar no próprio painel, ×, "Adicionar", prévia, "Concluir") foi seguido.
+  - **Arraste próprio**, não o do `GridView`: a reordenação dele só vale para itens de tamanho uniforme, e o `ItemsRepeater` não traz arraste. Uma
+    ideia avaliada em 16/12/2026 sugeria um dos dois; o resto dela (editar no próprio painel, ×, "Adicionar", prévia, "Concluir") foi seguido.
+  - **O arraste segue o ponteiro do sistema** por um temporizador de 15 ms, não os eventos do cartão: eles param na borda de uma janela que nunca toma
+    o foco, e o cartão muda de pai quando é erguido e quando a página vira. O tempo na borda é do `NotchEdgeDwell` e a escolha da página, do
+    `NotchEditor.Flip` (os dois no Core, com testes).
   - **Catálogo dentro do painel**, não num popup: a janela nunca é ativada.
 - **Mídia:** `Windows.Media.Control` (sem pacote novo), consultada só com o painel aberto.
+- **Desempenho:** `GetSystemTimes`, `GlobalMemoryStatusEx`, as placas de rede com gateway e os contadores "GPU Engine" do Windows
+  (`SystemSensors`, no `Native`); as contas (diferença entre leituras, soma por motor da GPU) são do `NotchMetrics`, no Core. Sem pacote novo.
+- **Tempo:** `OpenMeteoClient` e `WeatherCache` no Core, com testes; nada de pacote novo.
+- **Notas e tarefas:** `NotchNotebook` no Core, com testes.
 - Teste: `Apparatus.exe --notch` mostra o painel e o mantém na tela principal, sem depender do ponteiro.
+
+## Verificação das temperaturas (16/12/2026)
+
+- **Conferido sem administrador (modo `--console`):** a placa de vídeo (GeForce G210) informa a temperatura; o processador (Ryzen 9 5900X) não, sem o
+  driver e sem elevação; o pipe responde seguidas vezes, inclusive com um cliente que não fecha a conexão; instalar e remover sem administrador
+  são recusados; o empacotamento passa em `verify-release.ps1`.
+- **Visto com o serviço instalado (mesmo dia, pelo dono, na cópia de teste):** ligar a chave instalou o serviço; ele roda como sistema, é
+  iniciado sem elevação, responde pelo pipe e um programa comum não consegue pará-lo; o cartão mostrou "53 °C" na placa de vídeo; o aviso do
+  PawnIO apareceu nas configurações; desligar a chave removeu o serviço e a pasta.
+- **Defeito achado e corrigido nesse teste:** a remoção era feita pela própria cópia instalada, que não consegue se apagar, e terminava como erro.
+  Agora é feita pela cópia que veio com o app.
+- **Este PC não pede confirmação:** o Windows está configurado para elevar administradores sem perguntar, então **o aviso de permissão não foi
+  visto**, nem o que acontece ao recusá-lo.
+- **Não verificado:** atualizar o serviço; o encerramento depois de 2 minutos sem uso; o PC reiniciado; uma conta sem administrador; a
+  temperatura do processador com o PawnIO; o app instalado.
+
+## Verificação da mídia com capa em todo o cartão (17/12/2026)
+- **Visto pelo dono** (instalador de teste, BruskePlayer registrado no Windows): título, artista, capa, barra e botões no cartão 2×2; a capa em todo o
+  cartão, desfocada, com os tempos tocado e total.
+- **Visto pelo dono** (testes 14 e 15): a engrenagem, os ícones, as fontes maiores, o álbum e as 3 informações em até 2 linhas no cartão 2×2, com a barra e
+  os botões no lugar, sobre a capa a 60 %.
+- **Não visto na tela** (feito depois): o desfoque padrão de 20 % sem o outro modo, a lista só de níveis na engrenagem, o álbum depois do artista nos cartões de
+  uma linha e o texto sobre capas claras com pouco desfoque.
+
+## Verificação dos cartões "Desligar o PC" e "Abrir um aplicativo" (17/12/2026, perfil isolado, mouse e teclado automatizados, monitor principal a 100 %)
+- **Visto na tela:** o catálogo mostra os 17 tipos em 2 linhas de 9; o cartão de desligar agenda "120" (daqui a 2 h; `shutdown /a` por fora devolveu 0, ou
+  seja, o Windows tinha mesmo agendado, e o cancelou); o botão **Cancelar** do cartão, com o agendamento já cancelado por fora, deixa o cartão livre
+  (o código 1116 do Windows conta como "nada agendado") e apaga `notch-shutdown.json`; no modo **Às**, "abc" mostra "Digite um horário, como 17:30.",
+  e `23:59` + Enter agenda ("às 23:59", "faltam 8 h 46 min"); **Cancelar** no cartão com algo realmente agendado devolveu 1116 ao `shutdown /a` seguinte.
+  O seletor de aplicativo abre com o campo em foco, "calc" lista "Calculadora", Enter escolhe, o cartão aparece com o ícone e o que se grava é
+  `shell:AppsFolder\…WindowsCalculator…!App`; depois de Concluir, clicar no cartão abriu a Calculadora (fechada por PID ao fim).
+- **Aviso antes de desligar (feito depois, 17/12/2026):** testado em unidade (escolhas, quando cabe, guardar e reencontrar o horário do aviso, a escolha
+  que sobrevive ao desligamento). **Não visto na tela**: o sino no cartão, a notificação (e o cancelar clicando nela) aparecendo com o painel fechado, o rearme depois de reabrir o
+  Apparatus e o texto "Sem aviso"/"Avisado" ainda não foram conferidos (o dono não liberou o teste na tela).
+- **Não verificado:** o desligamento de verdade (nunca deixado correr); agendar com um desligamento anterior pendente (o caminho do código 1190); reabrir o
+  Apparatus com algo agendado; o cartão de aplicativo largo (2×1) e o caminho de programa digitado; a escolha pelas Configurações → Notch; tentar
+  abrir um aplicativo que sumiu (aviso); DPI acima de 100 %.
+
+## Verificação da cidade pelo painel (17/12/2026, perfil isolado, mouse e teclado automatizados, monitor principal a 100 %)
+
+- **Visto na tela:** a lupa do cartão do tempo abre a busca no painel, já com o campo pronto para digitar; "Curitiba" e Enter listam cinco cidades;
+  escolher uma troca o cartão na hora, mas o arquivo só muda ao **Concluir** (gravou nome, região e coordenadas); **Cancelar** manteve a cidade
+  anterior. O ícone testado antes (um alvo, depois um boneco de rua) foi trocado pela lupa.
+- **Não verificado:** Esc dentro do campo; busca sem internet; a lista de cidades quando cai fora do espaço (só 5 a 6 resultados foram vistos);
+  segunda tela e DPI acima de 100 %.
 
 ## Verificação do modo de edição (16/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
 
@@ -81,9 +238,29 @@ computadores (Backup e sincronização).
   adicionar um contador; levar um cartão à segunda página pela bolinha; **Concluir** grava em `settings.json` e **Cancelar** não grava.
 - **Defeito achado e corrigido nesse teste:** reconstruir o painel já montado derrubava o app (o texto da dica ainda pertencia ao rodapé antigo). Na
   versão anterior o mesmo caminho era o de abrir o notch depois de mudar uma configuração.
-- **Não verificado:** adicionar "Uma das suas ações" e disco; a bolinha **+**; soltar fora do painel; cartões de mídia e de área de transferência
-  durante a edição; "Mostrar por alguns segundos" seguido do lápis; a data no cartão 2×1 depois de diminuir a letra; segunda tela e DPI acima de
-  100 %; o app instalado.
+- **Visto pelo dono no 0.9.34-teste.5:** a edição funciona nas duas telas.
+- **Depois dos ajustes do mesmo dia, visto na tela:** segurar na borda de baixo passa à página seguinte e cria outra; na de cima, volta duas páginas; o
+  cartão continua à vista com o ponteiro fora do painel; o catálogo cabe inteiro em 2 linhas.
+- **Tamanho fixo:** a janela mediu 760 × 236 com uma página de uma linha só.
+- **Unidade do disco, visto na tela:** trocar um cartão de C: para D: e adicionar outro em D:; Concluir grava.
+- **Não verificado:** adicionar "Uma das suas ações" pelo catálogo; criar uma página antes da primeira (só em teste unitário); cartões de mídia e de área de
+  transferência durante a edição; "Mostrar por alguns segundos" seguido do lápis; a data no cartão 2×1 depois de diminuir a letra; DPI acima de 100 %.
+
+## Verificação dos ajustes da edição (16/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
+
+- **Visto na tela:** trocar a ação de um cartão; levar uma página para depois e concluir (gravado); apagar uma página e cancelar (voltou); com o
+  painel em edição, "Adicionar em página nova" nas configurações faz a edição recomeçar, com o aviso na faixa; o que se conclui no painel aparece na
+  lista das configurações; desligar o notch cancela a edição e fecha o painel. O botão "Restaurar o padrão" passou para uma linha própria, porque
+  cortava na borda do cartão.
+
+## Verificação dos cartões novos (16/12/2026, perfil isolado, mouse e teclado automatizados, monitor principal a 100 %)
+
+- **Visto na tela:** nota digitada e gravada; duas tarefas criadas com Enter, uma marcada (vai para o fim, riscada); o painel toma o foco só ao
+  clicar no campo e o devolve à janela anterior ao trocar de página; CPU, memória e rede; busca de cidade e cartão do tempo nos dois tamanhos.
+- **Placa de vídeo:** neste PC (GeForce G210) o próprio Windows marca sempre 0 %; a leitura foi conferida à parte no contador do processador.
+  O "—" foi feito depois desse teste e **não foi visto na tela**.
+- **Não verificado:** Esc devolvendo o foco (não se manda Esc nesta máquina de teste); clicar em outra janela durante a digitação; o painel
+  recolhendo depois de digitar (o teste usa o painel fixo); botão de limpar concluídas e o × das tarefas; GPU que informa uso; sem internet.
 
 ## Como foi verificado (15/12/2026, perfil isolado)
 
