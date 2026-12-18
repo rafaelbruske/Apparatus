@@ -162,7 +162,7 @@ public sealed partial class NotchWindow : Window
             for (int r = 0; r < NotchLayout.MaxRows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
 
             var views = new List<NotchCardView>();
-            var placements = NotchLayout.Arrange(page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList());
+            var placements = NotchLayout.Arrange(page.Cards);
             for (int i = 0; i < page.Cards.Count; i++)
             {
                 if (placements[i] is not { } p) continue;

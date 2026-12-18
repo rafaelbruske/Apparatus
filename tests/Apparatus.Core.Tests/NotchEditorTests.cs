@@ -14,8 +14,18 @@ public class NotchEditorTests
 
     private static string[] Kinds(NotchEditor editor, int page) => editor.Pages[page].Cards.Select(c => c.Kind).ToArray();
 
-    private static bool AllPlaced(NotchEditor editor) =>
-        editor.Pages.All(p => NotchLayout.Arrange(p.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList()).All(spot => spot is not null));
+    private static bool AllPlaced(NotchEditor editor) => editor.Pages.All(p =>
+    {
+        // Every card shown where it says it is: none left out, none moved aside because two claim the same cells.
+        var spots = NotchLayout.Arrange(p.Cards);
+        return p.Cards.Select((card, i) => spots[i] is { } s && s.Column == card.Column && s.Row == card.Row).All(ok => ok);
+    });
+
+    private static (int?, int?) Where(NotchEditor editor, string kind, int page = 0)
+    {
+        var card = editor.Pages[page].Cards.Single(c => c.Kind == kind);
+        return (card.Column, card.Row);
+    }
 
     [Fact]
     public void Edits_DoNotTouchThePagesItStartedFrom()
@@ -30,27 +40,107 @@ public class NotchEditorTests
         Assert.Equal(1, saved[0].Cards[1].Cols);
     }
 
+    // Timer 2x1 at columns 0-1, date 1x1 at 2, counter 1x1 at 3, all on the top row.
+    private static NotchEditor Three() => new(new[] { Page(NotchCatalog.Timer, NotchCatalog.Date, NotchCatalog.Counter) });
+
+    private static bool Drag(NotchEditor editor, string kind, int column, int row) =>
+        editor.Drag(0, editor.Pages[0].Cards.FindIndex(c => c.Kind == kind), column, row);
+
     [Fact]
-    public void Drag_PutsTheCardOverThePointedCell()
+    public void Drag_ToAnyEmptyPlace_LeavesTheOthersWhereTheyWere()
     {
-        // Timer 2x1 at columns 0-1, date 1x1 at 2, counter 1x1 at 3.
-        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer, NotchCatalog.Date, NotchCatalog.Counter) });
+        var editor = Three();
 
-        int at = editor.Drag(0, from: 2, column: 0, row: 0);
+        Assert.True(Drag(editor, NotchCatalog.Date, 6, 1));
 
-        Assert.Equal(0, at);
-        Assert.Equal(new[] { NotchCatalog.Counter, NotchCatalog.Timer, NotchCatalog.Date }, Kinds(editor, 0));
+        Assert.Equal((6, 1), Where(editor, NotchCatalog.Date));
+        Assert.Equal((0, 0), Where(editor, NotchCatalog.Timer));
+        Assert.Equal((3, 0), Where(editor, NotchCatalog.Counter));   // the hole left by the date stays
+    }
+
+    [Fact]
+    public void Drag_ACardOfOneRow_GoesUnderAnotherOne()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Launcher, NotchCatalog.Date) });
+
+        Assert.True(Drag(editor, NotchCatalog.Date, 0, 1));
+
+        Assert.Equal((0, 0), Where(editor, NotchCatalog.Launcher));
+        Assert.Equal((0, 1), Where(editor, NotchCatalog.Date));
+    }
+
+    [Fact]
+    public void Drag_OnAnotherCard_ThatOneMakesRoom_AndGoesBackWhenPassedOver()
+    {
+        var editor = Three();
+
+        Assert.True(Drag(editor, NotchCatalog.Counter, 0, 0));   // over the timer
+        Assert.Equal((0, 0), Where(editor, NotchCatalog.Counter));
+        Assert.NotEqual((0, 0), Where(editor, NotchCatalog.Timer));
+        Assert.True(AllPlaced(editor));
+
+        Assert.True(Drag(editor, NotchCatalog.Counter, 5, 1));   // and on to an empty place
+        Assert.Equal((0, 0), Where(editor, NotchCatalog.Timer));
     }
 
     [Theory]
-    [InlineData(3, 0)]   // already under the pointer
-    [InlineData(7, 2)]   // nothing can be there
-    public void Drag_StaysWhenThereIsNothingToDo(int column, int row)
+    [InlineData(3, 0)]     // already there
+    [InlineData(99, -5)]   // kept inside the grid: the last column of the top row
+    public void Drag_IsKeptInsideTheGrid(int column, int row)
     {
-        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer, NotchCatalog.Date, NotchCatalog.Counter) });
+        var editor = Three();
 
-        Assert.Equal(2, editor.Drag(0, 2, column, row));
-        Assert.Equal(new[] { NotchCatalog.Timer, NotchCatalog.Date, NotchCatalog.Counter }, Kinds(editor, 0));
+        Drag(editor, NotchCatalog.Counter, column, row);
+
+        Assert.Equal((Math.Min(column, 7), 0), Where(editor, NotchCatalog.Counter));
+        Assert.True(AllPlaced(editor));
+    }
+
+    [Fact]
+    public void Drag_RefusesWhereTheOthersCannotMakeRoom()
+    {
+        // Three clocks of 2x2 and a tasks card of 2x2 leave nothing free; a 2x2 can only change places with another whole.
+        var page = Page(NotchCatalog.Clock, NotchCatalog.Clock, NotchCatalog.Clock, NotchCatalog.Tasks);
+        var editor = new NotchEditor(new[] { page });
+
+        Assert.False(editor.Drag(0, 0, 1, 0));   // half over its neighbour, which would have nowhere to go
+        Assert.True(AllPlaced(editor));
+        Assert.True(editor.Drag(0, 0, 2, 0));    // whole over it: they change places
+        Assert.True(AllPlaced(editor));
+    }
+
+    [Fact]
+    public void Drop_ListsTheCardsInTheOrderTheyAreRead()
+    {
+        var editor = Three();
+        Drag(editor, NotchCatalog.Timer, 4, 1);
+
+        editor.Drop();
+
+        Assert.Equal(new[] { NotchCatalog.Date, NotchCatalog.Counter, NotchCatalog.Timer }, Kinds(editor, 0));
+    }
+
+    [Fact]
+    public void MoveToPage_TheCardsThatMadeRoomForItGoBack()
+    {
+        var editor = new NotchEditor(new[] { Page(NotchCatalog.Timer, NotchCatalog.Date, NotchCatalog.Counter), Page(NotchCatalog.Launcher) });
+        Drag(editor, NotchCatalog.Counter, 0, 0);
+
+        Assert.Equal(1, editor.MoveToPage(0, editor.Pages[0].Cards.FindIndex(c => c.Kind == NotchCatalog.Counter), 1));
+
+        Assert.Equal((0, 0), Where(editor, NotchCatalog.Timer));
+        Assert.True(AllPlaced(editor));
+    }
+
+    [Fact]
+    public void Remove_LeavesTheOthersWhereTheyAre()
+    {
+        var editor = Three();
+
+        editor.Remove(0, 0);
+
+        Assert.Equal((2, 0), Where(editor, NotchCatalog.Date));
+        Assert.Equal((3, 0), Where(editor, NotchCatalog.Counter));
     }
 
     [Fact]
@@ -61,8 +151,12 @@ public class NotchEditorTests
         int card = 0;
         for (int i = 0; i < 500; i++)
         {
-            if (i % 25 == 0) card = random.Next(editor.Pages[0].Cards.Count);
-            card = editor.Drag(0, card, random.Next(NotchLayout.Columns), random.Next(NotchLayout.MaxRows));
+            if (i % 25 == 0)
+            {
+                editor.Drop();
+                card = random.Next(editor.Pages[0].Cards.Count);
+            }
+            editor.Drag(0, card, random.Next(NotchLayout.Columns), random.Next(NotchLayout.MaxRows));
             Assert.True(AllPlaced(editor));
         }
         Assert.Equal(7, editor.Pages[0].Cards.Count);

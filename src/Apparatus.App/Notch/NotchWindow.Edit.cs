@@ -83,6 +83,7 @@ public sealed partial class NotchWindow
     private void DropDrag()
     {
         _drag = null;
+        _editor?.Drop();
         _dragTimer?.Stop();
         _dwell.Reset();
         _float.Children.Clear();
@@ -284,9 +285,9 @@ public sealed partial class NotchWindow
         }
         else if (side == 0 && dot < 0 && at.X >= PadDip && at.X < PadDip + GridWidth)
         {
-            int column = Math.Min((int)((at.X - PadDip) / Step0), NotchLayout.Columns - 1), row = Math.Min((int)((at.Y - PadDip) / Step0), NotchLayout.MaxRows - 1);
-            int from = _editor.Pages[drag.Page].Cards.IndexOf(drag.Item.Card);
-            if (_editor.Drag(drag.Page, from, column, row) != from) Place(drag);
+            // The cell the corner of the card in the hand is nearest to, so that it lands where it is seen.
+            int column = (int)Math.Round((Canvas.GetLeft(drag.Ghost) - PadDip) / Step0), row = (int)Math.Round((Canvas.GetTop(drag.Ghost) - PadDip) / Step0);
+            if (_editor.Drag(drag.Page, _editor.Pages[drag.Page].Cards.IndexOf(drag.Item.Card), column, row)) Place(drag);
         }
     }
 
@@ -390,7 +391,7 @@ public sealed partial class NotchWindow
         if (from >= 0 && from != target) SlidePages(_pages[from], _pages[target], forward: direction > 0);
     }
 
-    /// <summary>Puts every card of the page where the order now puts it, and the mark where the held one would land.</summary>
+    /// <summary>Puts every card of the page where it is now, and the mark where the held one would land.</summary>
     private void Place(DragState drag)
     {
         foreach (var item in _items[drag.Page])
@@ -418,7 +419,7 @@ public sealed partial class NotchWindow
     {
         var cards = _editor!.Pages[page].Cards;
         int index = cards.IndexOf(card);
-        return index < 0 ? null : NotchLayout.Arrange(cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList())[index];
+        return index < 0 ? null : NotchLayout.Arrange(cards)[index];
     }
 
     /// <summary>Ends the drag with the button released at a point of the panel.</summary>

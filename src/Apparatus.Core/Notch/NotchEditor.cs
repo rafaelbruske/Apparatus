@@ -2,37 +2,75 @@ namespace Apparatus.Core.Notch;
 
 /// <summary>
 /// The changes made to the notch while it is in edit mode, on a copy of the pages: nothing is saved until the user says so, and giving up
-/// is just throwing this away. Every operation leaves every card with a place, which the first-free-spot placement does not guarantee by
-/// itself (taking a card away or changing the order can leave a later one without room).
+/// is just throwing this away. Every operation leaves every card with a place of its own.
 /// </summary>
 public sealed class NotchEditor
 {
+    // The card in the hand and where the cards of its page were when it got there: the others make room from those places, so that passing
+    // over them leaves no trace.
+    private NotchCard? _held;
+    private Dictionary<NotchCard, NotchPlacement>? _before;
+    private bool _dragged;
+
     public NotchEditor(IEnumerable<NotchPage> pages) => Pages = NotchLayout.Normalize(pages);
 
     public List<NotchPage> Pages { get; private set; }
 
     /// <summary>
-    /// A card being dragged over a cell takes the place in the order that puts it there; the others move to make room. Returns its index
-    /// afterwards, which is the one it had when no order puts it over the cell (or it is already there, so that it does not flicker).
+    /// A card being dragged has its top-left corner at this cell now: it takes that place (kept inside the grid), and the cards in its way
+    /// make room. True when something moved; false also when they cannot make room, and then everything stays as it was. Call
+    /// <see cref="Drop"/> when the card is let go.
     /// </summary>
-    public int Drag(int page, int from, int column, int row)
+    public bool Drag(int page, int card, int column, int row)
     {
-        if (!Has(page, from)) return from;
-        var sizes = Sizes(Pages[page]);
-        if (Covers(NotchLayout.Arrange(sizes)[from], column, row)) return from;
-
-        // The nearest place in the order first: it disturbs the fewest cards.
-        foreach (int to in Enumerable.Range(0, sizes.Count).Where(i => i != from).OrderBy(i => Math.Abs(i - from)))
+        if (!Has(page, card)) return false;
+        var cards = Pages[page].Cards;
+        if (!ReferenceEquals(cards[card], _held) || _before is null)
         {
-            var moved = sizes.ToList();
-            moved.RemoveAt(from);
-            moved.Insert(to, sizes[from]);
-            var placements = NotchLayout.Arrange(moved);
-            if (placements.Any(p => p is null) || !Covers(placements[to], column, row)) continue;
-            NotchLayout.Move(Pages, page, from, to);
-            return to;
+            var now = NotchLayout.Arrange(cards);
+            if (now.Any(spot => spot is null)) return false;
+            _held = cards[card];
+            _before = cards.Select((c, i) => (c, spot: now[i]!.Value)).ToDictionary(x => x.c, x => x.spot);
         }
-        return from;
+        if (NotchLayout.TryPlace(cards.Select(c => _before[c]).ToList(), card, column, row) is not { } after) return false;
+
+        bool moved = false;
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (cards[i].Column == after[i].Column && cards[i].Row == after[i].Row) continue;
+            (cards[i].Column, cards[i].Row) = (after[i].Column, after[i].Row);
+            moved = true;
+        }
+        _dragged |= moved;
+        return moved;
+    }
+
+    /// <summary>The card in the hand was let go: the cards are listed in the order they are read on the panel.</summary>
+    public void Drop()
+    {
+        if (_dragged)
+        {
+            foreach (var page in Pages)
+            {
+                var ordered = page.Cards.OrderBy(c => c.Row).ThenBy(c => c.Column).ToList();
+                page.Cards.Clear();
+                page.Cards.AddRange(ordered);
+            }
+        }
+        _held = null;
+        _before = null;
+        _dragged = false;
+    }
+
+    /// <summary>The held card is leaving its page: the cards that made room for it go back.</summary>
+    private void PutBack()
+    {
+        if (_before is not null)
+        {
+            foreach (var (card, spot) in _before) (card.Column, card.Row) = (spot.Column, spot.Row);
+        }
+        _held = null;
+        _before = null;
     }
 
     /// <summary>Removes a card; a page left empty goes away too (but the last page stays).</summary>
@@ -67,6 +105,7 @@ public sealed class NotchEditor
         if (preferredPage >= 0 && preferredPage < Pages.Count && NotchLayout.Fits(Pages[preferredPage], card))
         {
             Pages[preferredPage].Cards.Add(card);
+            NotchLayout.Pin(Pages[preferredPage]);
             return preferredPage;
         }
         if (!NotchLayout.Add(Pages, card)) return null;
@@ -101,7 +140,9 @@ public sealed class NotchEditor
             to = Pages[target];
             if (!NotchLayout.Fits(to, moving)) return null;
         }
+        PutBack();
         to.Cards.Add(moving);
+        NotchLayout.Pin(to);   // at the same place when it is free there
         NotchLayout.Remove(Pages, page, card);
         int index = Pages.IndexOf(to);   // before repacking, which copies the pages
         Repack();
@@ -111,7 +152,7 @@ public sealed class NotchEditor
     /// <summary>The cards that lost their room go to the next page instead of vanishing.</summary>
     private void Repack()
     {
-        if (Pages.Any(p => NotchLayout.Arrange(Sizes(p)).Any(spot => spot is null))) Pages = NotchLayout.Normalize(Pages);
+        if (Pages.Any(p => NotchLayout.Arrange(p.Cards).Any(spot => spot is null))) Pages = NotchLayout.Normalize(Pages);
     }
 
     /// <summary>
@@ -155,9 +196,4 @@ public sealed class NotchEditor
     }
 
     private bool Has(int page, int card) => page >= 0 && page < Pages.Count && card >= 0 && card < Pages[page].Cards.Count;
-
-    private static List<NotchSize> Sizes(NotchPage page) => page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList();
-
-    private static bool Covers(NotchPlacement? placement, int column, int row) =>
-        placement is { } p && column >= p.Column && column < p.Column + p.Cols && row >= p.Row && row < p.Row + p.Rows;
 }

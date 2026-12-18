@@ -107,7 +107,7 @@ public sealed class NotchService : IDisposable
         if (_window is null || NotchLayout.Same(saved, _editBase)) return;
         _editBase = saved;
         _window.BeginEdit(saved);
-        _window.ShowHint("Cartões alterados", "Mudaram nas configurações; a edição recomeçou deles.");
+        _window.ShowHint("Cartões alterados", "Mudaram fora do painel; a edição recomeçou deles.");
     }
 
     // ------------------------------------------------------------------------ the trigger

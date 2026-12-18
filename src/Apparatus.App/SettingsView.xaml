@@ -804,6 +804,11 @@
                         </ComboBox>
                     </StackPanel>
                     <Button Content="Mostrar por alguns segundos" Click="OnNotchPreview" />
+                    <TextBlock
+                        Text="Os cartões e as páginas se montam no próprio notch: abra o painel e clique no lápis. Passa-se de página com a roda do mouse ou clicando nos pontos da lateral."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -856,31 +861,6 @@
                         <Button x:Name="NotchCityForgetButton" Content="Esquecer a cidade" VerticalAlignment="Bottom" Click="OnNotchCityForget" />
                     </StackPanel>
                     <StackPanel x:Name="NotchCityResults" Spacing="4" />
-                </StackPanel>
-            </Border>
-
-            <TextBlock Text="Cartões do notch" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
-            <Border
-                Padding="16"
-                CornerRadius="8"
-                Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-                BorderThickness="1">
-                <StackPanel Spacing="12">
-                    <TextBlock
-                        Text="Cada página tem uma grade de 8 colunas por 2 linhas. Os cartões ocupam o primeiro espaço livre, na ordem da lista; mudar o tamanho de um cartão pode empurrar os seguintes. Dá para passar de página com a roda do mouse ou clicando nos pontos do painel."
-                        FontSize="12"
-                        Opacity="0.65"
-                        TextWrapping="Wrap" />
-                    <StackPanel x:Name="NotchCardsHost" Spacing="6" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <ComboBox x:Name="NotchAddBox" Header="Novo cartão" MinWidth="240" />
-                        <Button Content="Adicionar" VerticalAlignment="Bottom" Click="OnNotchAddCard" />
-                        <Button Content="Adicionar em página nova" VerticalAlignment="Bottom" Click="OnNotchAddOnNewPage" />
-                    </StackPanel>
-                    <!-- On its own line: beside the two "Adicionar" buttons it did not fit the card. -->
-                    <Button Content="Restaurar o padrão" Click="OnNotchRestore" />
-                    <TextBlock x:Name="NotchCardsStatus" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 

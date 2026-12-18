@@ -644,7 +644,7 @@ public sealed class ShortcutCardView : NotchCardView
             NotchCatalog.Capture => "Congela a tela para escolher uma área, anotar, copiar ou salvar.",
             NotchCatalog.Settings => "Abre as configurações do Apparatus.",
             _ => card.Kind == NotchCatalog.Action && owner.FindAction(card.Arg) is null
-                ? "Esta ação não existe mais; troque-a em Configurações → Notch."
+                ? "Esta ação não existe mais; troque-a pelo lápis (editar o painel)."
                 : "Roda esta ação salva no Apparatus.",
         };
         string title = card.Kind switch
