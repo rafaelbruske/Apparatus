@@ -213,16 +213,59 @@ public class NotchLayoutTests
         Assert.Equal(count, pages[0].Cards.Count);
     }
 
-    [Fact]
-    public void Move_ChangesTheOrder()
+    private static NotchCard At(string kind, int column, int row)
     {
-        var pages = new List<NotchPage> { new() { Cards = { NotchCatalog.NewCard(NotchCatalog.Date), NotchCatalog.NewCard(NotchCatalog.Counter), NotchCatalog.NewCard(NotchCatalog.Launcher) } } };
+        var card = NotchCatalog.NewCard(kind);
+        (card.Column, card.Row) = (column, row);
+        return card;
+    }
 
-        Assert.True(NotchLayout.Move(pages, 0, 2, 0));
+    [Fact]
+    public void Arrange_CardsStayAtTheirPlace_AndTheOthersFillWhatIsFree()
+    {
+        var cards = new[] { NotchCatalog.NewCard(NotchCatalog.Date), At(NotchCatalog.Counter, 0, 0), At(NotchCatalog.Launcher, 6, 1) };
 
-        Assert.Equal(new[] { NotchCatalog.Launcher, NotchCatalog.Date, NotchCatalog.Counter }, pages[0].Cards.Select(c => c.Kind));
-        Assert.False(NotchLayout.Move(pages, 0, 1, 1));
-        Assert.False(NotchLayout.Move(pages, 0, 0, 5));
+        var spots = NotchLayout.Arrange(cards);
+
+        Assert.Equal(new NotchPlacement(1, 0, 1, 1), spots[0]);   // no place yet: the first free one, not the counter's
+        Assert.Equal(new NotchPlacement(0, 0, 1, 1), spots[1]);
+        Assert.Equal(new NotchPlacement(6, 1, 1, 1), spots[2]);
+    }
+
+    [Fact]
+    public void Arrange_APlaceThatIsTakenOrOutsideTheGrid_GivesTheFirstFreeOne()
+    {
+        var spots = NotchLayout.Arrange(new[] { At(NotchCatalog.Date, 2, 0), At(NotchCatalog.Counter, 2, 0), At(NotchCatalog.Launcher, 8, 0) });
+
+        Assert.Equal(new NotchPlacement(2, 0, 1, 1), spots[0]);
+        Assert.Equal(new NotchPlacement(0, 0, 1, 1), spots[1]);
+        Assert.Equal(new NotchPlacement(1, 0, 1, 1), spots[2]);
+    }
+
+    [Fact]
+    public void Normalize_GivesEveryCardAPlace_AndKeepsTheOnesItHad()
+    {
+        var saved = new[] { new NotchPage { Cards = { NotchCatalog.NewCard(NotchCatalog.Date), At(NotchCatalog.Counter, 5, 1) } } };
+
+        var cards = NotchLayout.Normalize(saved)[0].Cards;
+
+        Assert.Equal((0, 0), (cards[0].Column, cards[0].Row));
+        Assert.Equal((5, 1), (cards[1].Column, cards[1].Row));
+        Assert.False(NotchLayout.Same(NotchLayout.Normalize(saved), NotchLayout.Normalize(new[] { new NotchPage { Cards = { NotchCatalog.NewCard(NotchCatalog.Date), At(NotchCatalog.Counter, 4, 1) } } })));
+    }
+
+    [Fact]
+    public void Resize_GrowsAroundWhereTheCardIs_OrTheOnesInTheWayGiveRoom()
+    {
+        var pages = new List<NotchPage> { new() { Cards = { At(NotchCatalog.Date, 7, 1), At(NotchCatalog.Counter, 0, 1), At(NotchCatalog.Launcher, 3, 0), At(NotchCatalog.Capture, 4, 0) } } };
+
+        Assert.True(NotchLayout.Resize(pages, 0, 0, new NotchSize(2, 1)));   // at the right edge: it grows to the left
+        Assert.Equal((6, 1), (pages[0].Cards[0].Column, pages[0].Cards[0].Row));
+
+        Assert.True(NotchLayout.Resize(pages, 0, 2, new NotchSize(2, 1)));   // the capture card is to the right: it grows to the left too
+        Assert.Equal((2, 0), (pages[0].Cards[2].Column, pages[0].Cards[2].Row));
+        Assert.Equal((4, 0), (pages[0].Cards[3].Column, pages[0].Cards[3].Row));   // nobody else moved
+        Assert.Equal((0, 1), (pages[0].Cards[1].Column, pages[0].Cards[1].Row));
     }
 
     [Fact]

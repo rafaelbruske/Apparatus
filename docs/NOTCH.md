@@ -33,7 +33,7 @@ normal e na edição (decisão do dono, 16/12/2026). Cartões que um arquivo ant
 | Relógio | Analógico (2×2) ou digital. |
 | Data | Dia, mês e dia da semana. |
 | Contador | + e −; clicar no número zera. O valor vale só enquanto o Apparatus roda. |
-| Espaço em disco | Livre e total de uma unidade, com o ícone de disco. A unidade é escolhida na edição do painel ou em Configurações → Notch. |
+| Espaço em disco | Livre e total de uma unidade, com o ícone de disco. A unidade é escolhida na edição do painel. |
 | Busca, Captura de tela, Configurações | Atalhos para o lançador, a captura e as configurações (o cartão "Configurações" não vem mais no padrão: a engrenagem do canto o substitui). |
 | Nota rápida | Um texto livre, guardado ao digitar. Uma só nota, mostrada por todos os cartões de nota. |
 | Tarefas | Lista curta: escrever e Enter acrescenta; clicar marca; × apaga; o botão do alto limpa as concluídas. Uma só lista, até 50 itens. |
@@ -93,7 +93,9 @@ serviço é gratuito para uso não comercial e os dados são CC BY 4.0, por isso
 
 O próprio painel vira o editor: os cartões param de funcionar, ganham contorno tracejado e uma alça, e o painel fica aberto até a pessoa terminar.
 
-- **Arrastar** um cartão muda o lugar dele na ordem; os outros se ajeitam enquanto se arrasta, e uma moldura na cor de destaque mostra onde ele cai.
+- **Arrastar** um cartão leva-o para **qualquer lugar vazio** da grade onde ele caiba (por exemplo, um cartão de uma linha embaixo de outro), e uma
+  moldura na cor de destaque mostra onde ele cai. Os outros ficam onde estão; só os que estiverem no caminho vão para o lugar livre mais próximo, e voltam
+  se o cartão apenas passar por cima deles.
 - **Segurar o cartão na borda de cima ou de baixo** (ou além dela) por meio segundo passa para a página anterior ou seguinte que tenha lugar, levando
   o cartão; passando da primeira ou da última, cria uma página. Continuando ali, segue virando. **Soltar numa bolinha** da lateral também leva o
   cartão para aquela página.
@@ -106,19 +108,22 @@ O próprio painel vira o editor: os cartões param de funcionar, ganham contorno
   como os cartões, e **Cancelar** a descarta. Também continua possível escolher em Configurações → Notch.
 - O **botão de página**, ao lado de "Adicionar", leva a página à mostra para antes ou depois, ou a remove junto com os cartões dela (a única
   página não sai). "Cancelar" traz tudo de volta.
-- Se o notch for **desligado** nas configurações durante a edição, ela é cancelada. Se os **cartões** mudarem lá, a edição recomeça deles (e a
+- Se o notch for **desligado** nas configurações durante a edição, ela é cancelada. Se os **cartões** mudarem por fora (backup ou sincronização), a edição recomeça deles (e a
   faixa de baixo avisa), para o "Concluir" não desfazer a mudança.
 - **Concluir** salva; **Cancelar** descarta tudo.
 
-Os cartões continuam sem posição fixa: cada um ocupa o primeiro espaço livre, na ordem. Por isso não dá para deixar buracos, e um lugar pedido que
-nenhuma ordem alcança deixa o cartão onde estava.
+**Posição própria (18/12/2026).** Antes cada cartão ocupava o primeiro espaço livre, na ordem, e não dava para deixar vãos. Agora cada um guarda a
+coluna e a linha (`NotchCard.Column`/`Row`); quem não as tem (layout salvo antes, ou cartão recém-adicionado) vai para o primeiro espaço livre, então
+um notch já montado aparece igual. Onde os outros não têm para onde ir, o cartão fica no último lugar válido. Remover um cartão não mexe nos demais.
+Ao trocar de tamanho o cartão cresce em volta de onde está; se não der, os do caminho abrem espaço; só em último caso a página é reorganizada.
+Depois de um arraste a lista das configurações mostra os cartões na ordem em que são lidos no painel.
 
 ### Configurações → Notch
 
 Liga/desliga; tempo parado para abrir; largura da faixa no topo; telas (todas ou só a principal); **"Mostrar por alguns segundos"** (para ver
-como ficou, mesmo com o notch desligado); e a lista de páginas e cartões, com adicionar, remover, subir/descer, trocar o tamanho e escolher a
-unidade (disco) ou a ação. Os cartões ocupam o primeiro espaço livre, na ordem da lista; **"Adicionar em página nova"** põe o cartão sozinho numa
-página depois das outras (uma página vazia não é guardada). A lista acompanha o que for editado no painel. O grupo "Notch" também entra na cópia de ajustes entre
+como ficou, mesmo com o notch desligado); temperaturas; e a cidade do tempo. **Os cartões não se configuram aqui** (18/12/2026, a pedido do dono): a
+lista de páginas e cartões saiu, e tudo se faz no próprio painel, pelo lápis. Com ela saiu também o "Restaurar o padrão".
+O grupo "Notch" também entra na cópia de ajustes entre
 computadores (Backup e sincronização).
 
 ## Temperaturas (opcional, 16/12/2026)
@@ -172,8 +177,8 @@ sem administrador, para conferir a leitura.
   ativação** (`WS_EX_NOACTIVATE`) e fora da barra de tarefas e do Alt+Tab. A animação desliza a janela de cima da tela para dentro dela, de modo
   que só a parte dentro da tela aparece. O arredondamento de baixo é uma região (`SetWindowRgn`): o Windows não tem janela de forma livre com
   borda suave, então a curva **não tem suavização** (ver `PENDENCIAS.md`).
-- **Edição:** `NotchEditor` (Core, com testes) trabalha numa cópia das páginas e garante que todo cartão continue com lugar (tirar ou reordenar pode
-  deixar um sem espaço, pela regra do primeiro espaço livre). A camada de edição fica em `NotchWindow.Edit.cs`.
+- **Edição:** `NotchEditor` (Core, com testes) trabalha numa cópia das páginas e garante que todo cartão continue com um lugar só seu
+  (`NotchLayout.Arrange` e `TryPlace`). A camada de edição fica em `NotchWindow.Edit.cs`.
   - **Arraste próprio**, não o do `GridView`: a reordenação dele só vale para itens de tamanho uniforme, e o `ItemsRepeater` não traz arraste. Uma
     ideia avaliada em 16/12/2026 sugeria um dos dois; o resto dela (editar no próprio painel, ×, "Adicionar", prévia, "Concluir") foi seguido.
   - **O arraste segue o ponteiro do sistema** por um temporizador de 15 ms, não os eventos do cartão: eles param na borda de uma janela que nunca toma
@@ -209,6 +214,12 @@ sem administrador, para conferir a leitura.
   os botões no lugar, sobre a capa a 60 %.
 - **Não visto na tela** (feito depois): o desfoque padrão de 20 % sem o outro modo, a lista só de níveis na engrenagem, o álbum depois do artista nos cartões de
   uma linha e o texto sobre capas claras com pouco desfoque.
+
+## Verificação da posição livre dos cartões (18/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
+
+- **Visto na tela:** arrastar um cartão 2×1 para baixo de outro, os demais parados; levar um cartão ao canto oposto, vazio; soltar um sobre outro, que
+  foi para o lado; **Concluir**, fechar e reabrir com os lugares salvos.
+- **Não visto na tela:** trocar o tamanho e virar de página no arraste com as posições novas; o grupo Notch das configurações sem a lista de cartões.
 
 ## Verificação dos cartões "Desligar o PC" e "Abrir um aplicativo" (17/12/2026, perfil isolado, mouse e teclado automatizados, monitor principal a 100 %)
 - **Visto na tela:** o catálogo mostra os 17 tipos em 2 linhas de 9; o cartão de desligar agenda "120" (daqui a 2 h; `shutdown /a` por fora devolveu 0, ou

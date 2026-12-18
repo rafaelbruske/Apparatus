@@ -47,7 +47,7 @@ public sealed class AppCardView : NotchCardView
 
         var shell = Shell(content, new Thickness(4));
         Hint(shell, label, target.Length == 0
-            ? "Nenhum aplicativo escolhido. Escolha pelo lápis (editar o painel) ou em Configurações → Notch."
+            ? "Nenhum aplicativo escolhido. Escolha pelo lápis (editar o painel)."
             : $"Abre {label}.");
         shell.PointerEntered += (_, _) => shell.Background = Res("ControlFillColorSecondaryBrush");
         shell.PointerExited += (_, _) => shell.Background = Res("CardBackgroundFillColorDefaultBrush");

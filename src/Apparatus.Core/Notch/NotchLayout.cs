@@ -16,7 +16,15 @@ public sealed class NotchCard
     /// <summary>What the kind needs to know: the Uid of the action to run (the same on every computer, unlike its row id), the drive to show. Empty for the kinds that need nothing.</summary>
     public string Arg { get; set; } = "";
 
-    public NotchCard Clone() => new() { Kind = Kind, Cols = Cols, Rows = Rows, Arg = Arg };
+    /// <summary>
+    /// The top-left cell of the card on its page. Null (a card just added, or a layout saved before cards kept their place) takes the first
+    /// free spot.
+    /// </summary>
+    public int? Column { get; set; }
+
+    public int? Row { get; set; }
+
+    public NotchCard Clone() => new() { Kind = Kind, Cols = Cols, Rows = Rows, Arg = Arg, Column = Column, Row = Row };
 }
 
 /// <summary>One screen of cards; the notch pages through them.</summary>
@@ -100,7 +108,8 @@ public static class NotchDrive
 
 /// <summary>
 /// The grid of the notch and the rules that keep a layout valid. The layout is a list of pages; each page is a grid of
-/// <see cref="Columns"/> by <see cref="MaxRows"/> cells and its cards are placed in order, each in the first free spot.
+/// <see cref="Columns"/> by <see cref="MaxRows"/> cells. A card stays where it was put, and may leave empty cells around it; one with no
+/// place yet takes the first free spot.
 /// </summary>
 public static class NotchLayout
 {
@@ -144,11 +153,107 @@ public static class NotchLayout
         return true;
     }
 
-    public static bool Fits(NotchPage page, NotchCard card)
+    /// <summary>
+    /// Where each card of a page sits: at its own place when it has one that is inside the grid and free, at the first free spot otherwise.
+    /// A card that does not fit gets null.
+    /// </summary>
+    public static IReadOnlyList<NotchPlacement?> Arrange(IReadOnlyList<NotchCard> cards)
     {
-        var sizes = page.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).Append(new NotchSize(card.Cols, card.Rows)).ToList();
-        return Arrange(sizes)[^1] is not null;
+        var taken = new bool[MaxRows, Columns];
+        var result = new NotchPlacement?[cards.Count];
+        // The places already chosen come first, so that a card without one cannot take them.
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (cards[i] is not { Column: { } column, Row: { } row } card) continue;
+            var spot = new NotchPlacement(column, row, card.Cols, card.Rows);
+            if (!IsFree(taken, spot)) continue;
+            Take(taken, spot);
+            result[i] = spot;
+        }
+        for (int i = 0; i < cards.Count; i++)
+        {
+            if (result[i] is not null) continue;
+            if (FirstFree(taken, cards[i].Cols, cards[i].Rows) is not { } spot) continue;
+            Take(taken, spot);
+            result[i] = spot;
+        }
+        return result;
     }
+
+    /// <summary>Writes on each card the place it is shown at, so that it stays there whatever happens to the others.</summary>
+    public static void Pin(NotchPage page)
+    {
+        var spots = Arrange(page.Cards);
+        for (int i = 0; i < page.Cards.Count; i++)
+        {
+            if (spots[i] is { } spot) (page.Cards[i].Column, page.Cards[i].Row) = (spot.Column, spot.Row);
+        }
+    }
+
+    public static bool Fits(NotchPage page, NotchCard card) => Arrange(page.Cards.Append(card).ToList()).All(spot => spot is not null);
+
+    /// <summary>
+    /// Puts one card of a page at a cell (kept inside the grid). The cards in its way move to the free spot nearest to where they were, the
+    /// others stay. Null when they cannot all fit that way.
+    /// </summary>
+    public static NotchPlacement[]? TryPlace(IReadOnlyList<NotchPlacement> spots, int index, int column, int row)
+    {
+        if (index < 0 || index >= spots.Count) return null;
+        var held = spots[index];
+        if (held.Cols > Columns || held.Rows > MaxRows) return null;
+        var result = spots.ToArray();
+        result[index] = held with { Column = Math.Clamp(column, 0, Columns - held.Cols), Row = Math.Clamp(row, 0, MaxRows - held.Rows) };
+
+        var taken = new bool[MaxRows, Columns];
+        Take(taken, result[index]);
+        var moving = new List<int>();
+        for (int i = 0; i < spots.Count; i++)
+        {
+            if (i == index) continue;
+            if (IsFree(taken, spots[i])) Take(taken, spots[i]);
+            else moving.Add(i);
+        }
+        // The big ones first: they have the fewest places to go.
+        foreach (int i in moving.OrderByDescending(i => spots[i].Cols * spots[i].Rows))
+        {
+            if (Nearest(taken, spots[i].Cols, spots[i].Rows, spots[i].Column, spots[i].Row) is not { } spot) return null;
+            Take(taken, spot);
+            result[i] = spot;
+        }
+        return result;
+    }
+
+    private static bool IsFree(bool[,] taken, NotchPlacement spot) =>
+        spot.Column >= 0 && spot.Row >= 0 && spot.Cols >= 1 && spot.Rows >= 1
+        && spot.Column + spot.Cols <= taken.GetLength(1) && spot.Row + spot.Rows <= taken.GetLength(0)
+        && IsFree(taken, spot.Row, spot.Column, spot.Rows, spot.Cols);
+
+    private static void Take(bool[,] taken, NotchPlacement spot)
+    {
+        for (int dr = 0; dr < spot.Rows; dr++)
+            for (int dc = 0; dc < spot.Cols; dc++) taken[spot.Row + dr, spot.Column + dc] = true;
+    }
+
+    /// <summary>Every free spot for a card of this size, left to right and then top to bottom.</summary>
+    private static IEnumerable<NotchPlacement> FreeSpots(bool[,] taken, int cols, int rows)
+    {
+        for (int r = 0; r + rows <= taken.GetLength(0); r++)
+        {
+            for (int c = 0; c + cols <= taken.GetLength(1); c++)
+            {
+                var spot = new NotchPlacement(c, r, cols, rows);
+                if (IsFree(taken, spot)) yield return spot;
+            }
+        }
+    }
+
+    private static NotchPlacement? FirstFree(bool[,] taken, int cols, int rows) =>
+        cols < 1 || rows < 1 ? null : FreeSpots(taken, cols, rows).Cast<NotchPlacement?>().FirstOrDefault();
+
+    private static NotchPlacement? Nearest(bool[,] taken, int cols, int rows, int column, int row) =>
+        FreeSpots(taken, cols, rows)
+            .OrderBy(s => (s.Column - column) * (s.Column - column) + (s.Row - row) * (s.Row - row))
+            .Cast<NotchPlacement?>().FirstOrDefault();
 
     /// <summary>
     /// The layout of a first run: two pages, close to what the notch was drawn as. The order matters, since each card takes the first free spot:
@@ -210,6 +315,7 @@ public static class NotchLayout
         while (pending.Count > 0 && result.Count < MaxPages) result.Add(Fill(pending));
 
         if (result.Count == 0) result.Add(new NotchPage());
+        foreach (var page in result) Pin(page);
         return result.Take(MaxPages).ToList();
     }
 
@@ -237,11 +343,10 @@ public static class NotchLayout
         {
             if (!Fits(page, card)) continue;
             page.Cards.Add(card);
+            Pin(page);
             return true;
         }
-        if (pages.Count >= MaxPages) return false;
-        pages.Add(new NotchPage { Cards = { card } });
-        return true;
+        return AddOnNewPage(pages, card);
     }
 
     /// <summary>
@@ -251,16 +356,21 @@ public static class NotchLayout
     public static bool AddOnNewPage(List<NotchPage> pages, NotchCard card)
     {
         if (pages.Count >= MaxPages) return false;
-        pages.Add(new NotchPage { Cards = { card } });
+        var page = new NotchPage { Cards = { card } };
+        Pin(page);
+        pages.Add(page);
         return true;
     }
 
-    /// <summary>Whether two layouts show the same cards, in the same order, sizes and pages.</summary>
+    /// <summary>
+    /// Whether two layouts show the same cards, in the same order, sizes, places and pages. The place compared is the one a card is shown
+    /// at: not having one yet and having the one it would get are the same layout.
+    /// </summary>
     public static bool Same(IReadOnlyList<NotchPage> first, IReadOnlyList<NotchPage> second) =>
-        first.Count == second.Count && first.Zip(second).All(pair =>
-            pair.First.Cards.Select(Key).SequenceEqual(pair.Second.Cards.Select(Key)));
+        first.Count == second.Count && first.Zip(second).All(pair => Shown(pair.First).SequenceEqual(Shown(pair.Second)));
 
-    private static (string, int, int, string) Key(NotchCard card) => (card.Kind, card.Cols, card.Rows, card.Arg);
+    private static IEnumerable<(string, int, int, string, NotchPlacement?)> Shown(NotchPage page) =>
+        page.Cards.Zip(Arrange(page.Cards), (card, spot) => (card.Kind, card.Cols, card.Rows, card.Arg, spot));
 
     /// <summary>Removes a card; a page left empty goes away too (but the last page stays).</summary>
     public static void Remove(List<NotchPage> pages, int pageIndex, int cardIndex)
@@ -270,33 +380,57 @@ public static class NotchLayout
         if (pages[pageIndex].Cards.Count == 0 && pages.Count > 1) pages.RemoveAt(pageIndex);
     }
 
-    /// <summary>Moves a card to another place in its page's order (the order is the order of the placement). Returns false when nothing moved.</summary>
-    public static bool Move(List<NotchPage> pages, int pageIndex, int from, int to)
-    {
-        if (pageIndex < 0 || pageIndex >= pages.Count) return false;
-        var cards = pages[pageIndex].Cards;
-        if (from < 0 || from >= cards.Count || to < 0 || to >= cards.Count || from == to) return false;
-        var card = cards[from];
-        cards.RemoveAt(from);
-        cards.Insert(to, card);
-        return true;
-    }
-
-    /// <summary>Gives a card another size when its kind allows it and the page still has room for it. Returns false otherwise.</summary>
+    /// <summary>
+    /// Gives a card another size when its kind allows it and the page still has room for it. Returns false otherwise. The card grows around
+    /// where it is when it can; or else the cards in its way give room; or else it goes to the nearest free spot; and only when none of that
+    /// works is the page laid out again.
+    /// </summary>
     public static bool Resize(List<NotchPage> pages, int pageIndex, int cardIndex, NotchSize size)
     {
         if (pageIndex < 0 || pageIndex >= pages.Count || cardIndex < 0 || cardIndex >= pages[pageIndex].Cards.Count) return false;
         var card = pages[pageIndex].Cards[cardIndex];
         if (NotchCatalog.Find(card.Kind) is not { } kind || !kind.AllowsSize(size.Cols, size.Rows)) return false;
 
-        var trial = new NotchPage { Cards = pages[pageIndex].Cards.Select(c => c.Clone()).ToList() };
-        trial.Cards[cardIndex].Cols = size.Cols;
-        trial.Cards[cardIndex].Rows = size.Rows;
-        var placements = Arrange(trial.Cards.Select(c => new NotchSize(c.Cols, c.Rows)).ToList());
-        if (placements.Any(p => p is null)) return false;
+        var cards = pages[pageIndex].Cards;
+        var now = Arrange(cards);
+        if (now.Any(spot => spot is null)) return false;
+        var spots = now.Select(spot => spot!.Value).ToArray();
+
+        var old = spots[cardIndex];
+        int column = Math.Clamp(old.Column, 0, Math.Max(0, Columns - size.Cols)), row = Math.Clamp(old.Row, 0, Math.Max(0, MaxRows - size.Rows));
+        var taken = new bool[MaxRows, Columns];
+        for (int i = 0; i < spots.Length; i++)
+        {
+            if (i != cardIndex) Take(taken, spots[i]);
+        }
+        spots[cardIndex] = new NotchPlacement(column, row, size.Cols, size.Rows);
+
+        var around = FreeSpots(taken, size.Cols, size.Rows)
+            .Where(s => s.Column < old.Column + old.Cols && old.Column < s.Column + s.Cols && s.Row < old.Row + old.Rows && old.Row < s.Row + s.Rows)
+            .OrderBy(s => Math.Abs(s.Column - column) + Math.Abs(s.Row - row))
+            .Cast<NotchPlacement?>().FirstOrDefault();
+        NotchPlacement[]? result = null;
+        if (around is { } beside)
+        {
+            result = spots.ToArray();
+            result[cardIndex] = beside;
+        }
+        result ??= TryPlace(spots, cardIndex, column, row);
+        if (result is null && Nearest(taken, size.Cols, size.Rows, column, row) is { } elsewhere)
+        {
+            result = spots.ToArray();
+            result[cardIndex] = elsewhere;
+        }
+        if (result is null)
+        {
+            var packed = Arrange(spots.Select(s => new NotchSize(s.Cols, s.Rows)).ToList());
+            if (packed.Any(spot => spot is null)) return false;
+            result = packed.Select(spot => spot!.Value).ToArray();
+        }
 
         card.Cols = size.Cols;
         card.Rows = size.Rows;
+        for (int i = 0; i < cards.Count; i++) (cards[i].Column, cards[i].Row) = (result[i].Column, result[i].Row);
         return true;
     }
 }
