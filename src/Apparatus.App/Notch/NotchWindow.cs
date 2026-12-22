@@ -18,12 +18,19 @@ using WinRT.Interop;
 namespace Apparatus.App;
 
 /// <summary>
-/// The panel that comes down from the top edge of the screen. It is created once and reused (a closed WinUI window is never really
-/// gone), never takes the focus, and slides in from above the screen so only the part inside the screen is ever visible.
+/// The panel that comes out of an edge of the screen. It is created once and reused (a closed WinUI window is never really gone), never
+/// takes the focus, and slides in from past that edge so only the part inside the screen is ever visible. On the top and bottom edges it
+/// is wide; on the sides it is tall, with the cards still upright.
 /// </summary>
 public sealed partial class NotchWindow : Window
 {
-    public const double CellDip = 84, GapDip = 8, PadDip = 16, FooterDip = 36, RadiusDip = 22;
+    public const double CellDip = 84, GapDip = 8, PadDip = 16, RadiusDip = 22;
+
+    // Tall panel: room beside the two columns for the dots, the catalog and the lists, and two rows of strip below (the line and the buttons).
+    private const double TallWidthDip = 264;
+    // The narrow panel wraps the line at the bottom; four lines hold the longest fixed text (the weather one). The buttons sit below it.
+    private const int TallHintLines = 4;
+    private const double TallFooterDip = 104;
 
     private static readonly TimeSpan SlideIn = TimeSpan.FromMilliseconds(220), SlideOut = TimeSpan.FromMilliseconds(170);
 
@@ -32,6 +39,10 @@ public sealed partial class NotchWindow : Window
     // A transparent background is what lets the empty parts of the panel receive the mouse wheel.
     private readonly Grid _root = new() { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Colors.Transparent) };
     private readonly Grid _pageHost = new();
+    private readonly Viewbox _view = new() { Stretch = Stretch.None };   // shrinks the whole panel on a screen too small for it
+    private NotchEdge _edge = NotchEdge.Top;
+    private NotchGrid _grid = NotchGrid.Wide;
+    private double _fit = 1;
     private readonly StackPanel _dots = new() { Orientation = Orientation.Vertical, Spacing = 2, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
     private Storyboard? _pageSlide;
     private Grid? _footer;
@@ -45,7 +56,7 @@ public sealed partial class NotchWindow : Window
     private readonly List<Grid> _pages = new();
     private int _page;
     private bool _firstShow = true;
-    private int _width, _height, _fromY, _toY;
+    private PointInt32 _shownAt, _hiddenAt, _slideFrom, _slideTo;
     private readonly Stopwatch _clock = new();
     private TimeSpan _duration;
     private bool _hiding;
@@ -55,7 +66,8 @@ public sealed partial class NotchWindow : Window
     {
         _owner = owner;
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        Content = _root;
+        _view.Child = _root;
+        Content = _view;
 
         var presenter = (OverlappedPresenter)AppWindow.Presenter;
         presenter.SetBorderAndTitleBar(false, false);
@@ -96,14 +108,44 @@ public sealed partial class NotchWindow : Window
     /// <summary>The scale of the screen the panel is on (1 at 100 %).</summary>
     public double Scale => WindowHelpers.GetScale(_hwnd);
 
-    public static double WidthDip => PadDip * 2 + NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip;
+    private static double Cells(int count) => count * CellDip + (count - 1) * GapDip;
 
-    private const double GridHeight = NotchLayout.MaxRows * CellDip + (NotchLayout.MaxRows - 1) * GapDip;
+    private static bool IsTall(NotchGrid grid) => grid == NotchGrid.Tall;
 
-    public static double HeightDip => PadDip + GridHeight + 8 + FooterDip;
+    private static double FooterFor(NotchGrid grid) => IsTall(grid) ? TallFooterDip : 36;
 
-    /// <summary>The size of the open panel in device pixels at a scale. It is the same for any page and in any mode.</summary>
-    public (int Width, int Height) SizePx(double scale) => ((int)Math.Round(WidthDip * scale), (int)Math.Round(HeightDip * scale));
+    private static (double Width, double Height) SizeDip(NotchGrid grid) =>
+        (IsTall(grid) ? TallWidthDip : PadDip * 2 + Cells(grid.Columns), PadDip + Cells(grid.Rows) + (IsTall(grid) ? 4 : 8) + FooterFor(grid));
+
+    private bool Tall => IsTall(_grid);
+    private double GridWidth => Cells(_grid.Columns);
+    private double GridHeight => Cells(_grid.Rows);
+    private double WidthDip => SizeDip(_grid).Width;
+    private double HeightDip => SizeDip(_grid).Height;
+    private double GridLeft => (WidthDip - GridWidth) / 2;
+
+    /// <summary>
+    /// The size of the open panel in device pixels on a screen, and how much it was shrunk to fit its work area. It is the same for any page
+    /// and in any mode.
+    /// </summary>
+    public static (int Width, int Height, double Fit) SizePx(NotchGrid grid, double scale, RectD work)
+    {
+        var (w, h) = SizeDip(grid);
+        double fit = NotchDock.Fit(work, w * scale, h * scale);
+        return ((int)Math.Round(w * scale * fit), (int)Math.Round(h * scale * fit), fit);
+    }
+
+    /// <summary>The edge the panel is to come out of. Call before <see cref="Rebuild"/> when it changes: the grid goes with it.</summary>
+    public void Dock(NotchEdge edge)
+    {
+        if (edge == _edge) return;
+        HideNow();
+        _edge = edge;
+        _grid = NotchGrid.For(edge);
+        _firstShow = true;
+    }
+
+    public nint Handle => _hwnd;
 
     // ------------------------------------------------------------------------ typing
 
@@ -158,11 +200,11 @@ public sealed partial class NotchWindow : Window
         {
             var items = new List<EditItem>();
             var grid = new Grid { ColumnSpacing = GapDip, RowSpacing = GapDip, Visibility = Visibility.Collapsed };
-            for (int c = 0; c < NotchLayout.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CellDip) });
-            for (int r = 0; r < NotchLayout.MaxRows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
+            for (int c = 0; c < _grid.Columns; c++) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(CellDip) });
+            for (int r = 0; r < _grid.Rows; r++) grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(CellDip) });
 
             var views = new List<NotchCardView>();
-            var placements = NotchLayout.Arrange(page.Cards);
+            var placements = NotchLayout.Arrange(page.Cards, _grid);
             for (int i = 0; i < page.Cards.Count; i++)
             {
                 if (placements[i] is not { } p) continue;
@@ -190,7 +232,9 @@ public sealed partial class NotchWindow : Window
 
         _root.RowDefinitions.Clear();
         _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
-        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FooterDip) });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(FooterFor(_grid)) });
+        _root.Width = WidthDip;
+        _root.Height = HeightDip;
         _pageHost.Margin = new Thickness(PadDip, PadDip, PadDip, 0);
         _pageHost.HorizontalAlignment = HorizontalAlignment.Center;
         _pageHost.VerticalAlignment = VerticalAlignment.Top;
@@ -198,7 +242,7 @@ public sealed partial class NotchWindow : Window
         var footer = BuildFooter(pages.Count);
         _root.Children.Add(_dots);
         _root.Children.Add(footer);
-        _pageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, NotchLayout.Columns * CellDip + (NotchLayout.Columns - 1) * GapDip, GridHeight) };
+        _pageHost.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, GridWidth, GridHeight) };
         _pageSlide?.Stop();
         ShowPage(Math.Min(_page, pages.Count - 1), animate: false);
     }
@@ -206,10 +250,19 @@ public sealed partial class NotchWindow : Window
     private Grid BuildFooter(int pageCount)
     {
         BuildDots(pageCount);
-        // The hint sits between the buttons, in the middle of the bottom strip.
-        _hint.MaxWidth = _editor is null ? 560 : 430;
+        // Wide: the hint sits between the buttons, in the middle of the bottom strip. Tall: it has lines of its own above them.
+        _hint.MaxWidth = Tall ? TallWidthDip - 20 : _editor is null ? 560 : 430;
+        _hint.TextWrapping = Tall ? TextWrapping.Wrap : TextWrapping.NoWrap;
+        _hint.MaxLines = Tall ? TallHintLines : 1;
+        _hint.TextAlignment = TextAlignment.Center;
         ShowHint(null, null);
         var footer = _editor is null ? BuildNormalFooter() : BuildEditFooter();
+        if (Tall)
+        {
+            footer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            footer.RowDefinitions.Add(new RowDefinition { Height = new GridLength(36) });
+            foreach (var child in footer.Children.OfType<FrameworkElement>()) Grid.SetRow(child, ReferenceEquals(child, _hint) ? 0 : 1);
+        }
         Grid.SetRow(footer, 1);
         return _footer = footer;
     }
@@ -349,35 +402,44 @@ public sealed partial class NotchWindow : Window
 
     // ------------------------------------------------------------------------ showing and hiding
 
-    /// <summary>Slides the panel down from the top edge of a screen. <paramref name="screen"/> is that screen's bounds in device pixels.</summary>
-    public void Present(RectD screen, double scale)
+    /// <summary>
+    /// Slides the panel in from its edge of a screen. <paramref name="screen"/> and <paramref name="work"/> are that screen's bounds and
+    /// work area in device pixels.
+    /// </summary>
+    public void Present(RectD screen, RectD work, double scale)
     {
-        var (w, h) = SizePx(scale);
-        _width = w;
-        _height = h;
-        int x = (int)Math.Round(screen.X + (screen.Width - w) / 2);
-        _toY = (int)Math.Round(screen.Y);
-        _fromY = _toY - h;
+        var (w, h, fit) = SizePx(_grid, scale, work);
+        var (shown, hidden) = Places(screen, work, w, h);
 
-        if (_firstShow || !IsShown)
+        if (_firstShow || !IsShown || shown.X != _shownAt.X || shown.Y != _shownAt.Y)
         {
-            AppWindow.MoveAndResize(new RectInt32(x, _fromY, w, h));   // picks up the monitor's scale before the real size
+            AppWindow.MoveAndResize(new RectInt32(hidden.X, hidden.Y, w, h));   // picks up the monitor's scale before the real size
             scale = WindowHelpers.GetScale(_hwnd);
-            (w, h) = SizePx(scale);
-            _width = w; _height = h; _fromY = _toY - h;
-            AppWindow.MoveAndResize(new RectInt32(x, _fromY, w, h));
-            NotchNative.SetRevealRegion(_hwnd, w, h, (int)Math.Round(RadiusDip * scale));
+            (w, h, fit) = SizePx(_grid, scale, work);
+            (shown, hidden) = Places(screen, work, w, h);
+            AppWindow.MoveAndResize(new RectInt32(hidden.X, hidden.Y, w, h));
+            NotchNative.SetRevealRegion(_hwnd, w, h, (int)Math.Round(RadiusDip * scale * fit), _edge);
             _firstShow = false;
         }
+        _fit = fit;
+        _view.Stretch = fit < 1 ? Stretch.Uniform : Stretch.None;
+        (_shownAt, _hiddenAt) = (shown, hidden);
         IsShown = true;
         _hiding = false;
-        AppLog.Info($"Notch: presenting {w}x{h} at y={_fromY}");
+        AppLog.Info($"Notch: presenting {w}x{h} on the {NotchDock.Name(_edge)} edge at {shown.X},{shown.Y}");
         _ = RefreshSlowAsync();
         TickLive();
         AppLog.Info("Notch: showing");
         AppWindow.Show(activateWindow: false);   // never take the focus from what the user is doing
-        Slide(_fromY, _toY, SlideIn);
+        Slide(_hiddenAt, _shownAt, SlideIn);
         _live.Start();
+    }
+
+    private (PointInt32 Shown, PointInt32 Hidden) Places(RectD screen, RectD work, int width, int height)
+    {
+        var shown = NotchDock.Panel(screen, work, _edge, width, height);
+        var hidden = NotchDock.Hidden(shown, _edge);
+        return (new PointInt32((int)Math.Round(shown.X), (int)Math.Round(shown.Y)), new PointInt32((int)Math.Round(hidden.X), (int)Math.Round(hidden.Y)));
     }
 
     /// <summary>Slides the panel back up and hides it.</summary>
@@ -386,7 +448,7 @@ public sealed partial class NotchWindow : Window
         if (!IsShown || _hiding) return;
         EndTyping(giveFocusBack: true);
         _hiding = true;
-        Slide(AppWindow.Position.Y, _fromY, SlideOut);
+        Slide(AppWindow.Position, _hiddenAt, SlideOut);
     }
 
     /// <summary>Hides it at once, without the slide (a game started, the feature was switched off).</summary>
@@ -405,7 +467,7 @@ public sealed partial class NotchWindow : Window
         IsShown = false;
     }
 
-    private void Slide(int from, int to, TimeSpan duration)
+    private void Slide(PointInt32 from, PointInt32 to, TimeSpan duration)
     {
         _slideFrom = from;
         _slideTo = to;
@@ -415,14 +477,13 @@ public sealed partial class NotchWindow : Window
         Step();
     }
 
-    private int _slideFrom, _slideTo;
-
     private void Step()
     {
         double t = Math.Min(1.0, _clock.Elapsed / _duration);
         double eased = _hiding ? t * t : 1 - Math.Pow(1 - t, 3);   // quick start, soft landing coming down; the other way going up
-        int y = (int)Math.Round(_slideFrom + (_slideTo - _slideFrom) * eased);
-        AppWindow.Move(new PointInt32(AppWindow.Position.X, y));
+        int x = (int)Math.Round(_slideFrom.X + (_slideTo.X - _slideFrom.X) * eased);
+        int y = (int)Math.Round(_slideFrom.Y + (_slideTo.Y - _slideFrom.Y) * eased);
+        AppWindow.Move(new PointInt32(x, y));
         if (t < 1.0) return;
         _animation.Stop();
         if (_hiding) HideNow();

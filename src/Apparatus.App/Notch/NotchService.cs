@@ -9,8 +9,8 @@ using Microsoft.UI.Dispatching;
 namespace Apparatus.App;
 
 /// <summary>
-/// Watches for the pointer resting at the top edge of the screen and then shows the notch. Does nothing at all (no timer, no window)
-/// while the feature is off, which is how it ships.
+/// Watches for the pointer resting at an edge of the screen and then shows the notch; optionally keeps it on screen while the desktop
+/// shows where it goes. Does nothing at all (no timer, no window) while the feature is off, which is how it ships.
 /// </summary>
 public sealed class NotchService : IDisposable
 {
@@ -20,6 +20,7 @@ public sealed class NotchService : IDisposable
     private readonly NotchTrigger _trigger = new();
     private readonly DispatcherQueueTimer _poll;
     private NotchWindow? _window;
+    private NotchHandleWindow? _handle;
     private bool _dirty = true;
     private bool _pinned;
     private bool _editing;   // the panel stays, and the saved pages are not reloaded under the edit
@@ -33,8 +34,15 @@ public sealed class NotchService : IDisposable
     private NotchShutdownStore? _shutdown;
     private DispatcherQueueTimer? _shutdownWarning;
     private IconCache? _icons;
-    private RectD _screen;
+    private RectD _screen, _work;
     private double _scale = 1;
+    private NotchEdge _edge;
+    private NotchEdge? _taskbar;
+    private long _taskbarAt;
+    private readonly NotchPinRule _pinRule = new();
+    private bool _onDesktop;   // shown because the desktop is clear there, not because of the pointer
+    private bool _desktopClear;
+    private long _desktopAt;
 
     public NotchService(AppServices services, DispatcherQueue ui)
     {
@@ -53,6 +61,7 @@ public sealed class NotchService : IDisposable
             }
         };
         services.Settings.Changed += (_, _) => _ui.TryEnqueue(ApplySettings);
+        _edge = EffectiveEdge();
         ApplySettings();
         // A shutdown scheduled before Apparatus was closed still has its notice to give.
         ArmShutdownWarning();
@@ -73,12 +82,22 @@ public sealed class NotchService : IDisposable
     {
         var s = Services.Settings.Current;
         _dirty = true;
+        if (EffectiveEdge() != _edge)
+        {
+            // The pages of the other shape would be saved on the wrong one: an edit under way is given up.
+            if (_editing) FinishEdit(save: false);
+            MoveToEdge(EffectiveEdge());
+        }
         if (_editing)
         {
             FollowWhileEditing(s);
             return;
         }
-        if (_window is { IsShown: true } && _pinned) _window.Rebuild(NotchLayout.Normalize(s.NotchPages));
+        if (_window is { IsShown: true } && (_pinned || _onDesktop) && !_typing)
+        {
+            _window.Rebuild(NotchOptions.Pages(s, NotchGrid.For(_edge)));
+            _dirty = false;
+        }
         if (s.NotchEnabled || _pinned)
         {
             if (!_poll.IsRunning) _poll.Start();
@@ -87,8 +106,44 @@ public sealed class NotchService : IDisposable
         {
             _poll.Stop();
             _trigger.Reset(pointerInZone: false);
+            _pinRule.Reset();
+            _onDesktop = false;
             _window?.HideNow();
+            SyncHandle();
         }
+    }
+
+    /// <summary>The edge asked for in the settings, or another when the taskbar is on it (asked again every few seconds: it rarely moves).</summary>
+    private NotchEdge EffectiveEdge()
+    {
+        if (_taskbarAt == 0 || Environment.TickCount64 - _taskbarAt > 3000)
+        {
+            _taskbarAt = Environment.TickCount64;
+            _taskbar = TaskbarEdgeNow();
+        }
+        return NotchDock.Effective(NotchOptions.Position(Services.Settings.Current), _taskbar);
+    }
+
+    /// <summary>The edge the taskbar is on, or null when Windows does not say. Secondary taskbars are on the same one.</summary>
+    public static NotchEdge? TaskbarEdgeNow() => TaskbarInfo.Get()?.Edge switch
+    {
+        TaskbarEdge.Left => NotchEdge.Left,
+        TaskbarEdge.Top => NotchEdge.Top,
+        TaskbarEdge.Right => NotchEdge.Right,
+        TaskbarEdge.Bottom => NotchEdge.Bottom,
+        _ => null,
+    };
+
+    private void MoveToEdge(NotchEdge edge)
+    {
+        _edge = edge;
+        _dirty = true;
+        _trigger.Reset(pointerInZone: false);
+        _pinRule.Reset();
+        _onDesktop = false;
+        _window?.Dock(edge);
+        SyncHandle();
+        if (_pinned) ShowPinned();
     }
 
     private void FollowWhileEditing(AppSettings s)
@@ -103,8 +158,9 @@ public sealed class NotchService : IDisposable
         _enabledWhileEditing = s.NotchEnabled;
 
         // The cards were changed somewhere else: saving this edit would undo that, so it starts over from them.
-        var saved = NotchLayout.Normalize(s.NotchPages);
-        if (_window is null || NotchLayout.Same(saved, _editBase)) return;
+        var grid = NotchGrid.For(_edge);
+        var saved = NotchOptions.Pages(s, grid);
+        if (_window is null || NotchLayout.Same(saved, _editBase, grid)) return;
         _editBase = saved;
         _window.BeginEdit(saved);
         _window.ShowHint("Cartões alterados", "Mudaram fora do painel; a edição recomeçou deles.");
@@ -119,42 +175,76 @@ public sealed class NotchService : IDisposable
         if (_pinned || _typing) return;
 
         var s = Services.Settings.Current;
+        if (EffectiveEdge() != _edge) MoveToEdge(EffectiveEdge());   // the taskbar was moved
+        var edge = _edge;
         var (px, py) = WindowHelpers.CursorPosition();
         var monitors = Monitors();
         var screens = monitors.Select(m => m.Bounds).ToList();
-        var primary = monitors.FirstOrDefault(m => m.IsPrimary)?.Bounds ?? monitors[0].Bounds;
+        var main = monitors.FirstOrDefault(m => m.IsPrimary) ?? monitors[0];
+        var primary = main.Bounds;
+        FollowDesktop(s, main, screens);
+        _trigger.UseHandle = s.NotchShowHandle;
 
-        RectD zone = default, panel = default;
+        RectD zone = default, panel = default, grab = default, keep = default;
         var underMonitor = monitors.FirstOrDefault(m => m.Bounds.Contains(px, py));
         RectD? under = underMonitor?.Bounds;
-        if (under is { } over)
+        if (_trigger.HandleShown)
+        {
+            // The handle stays on the screen it came up on, wherever the pointer goes.
+            zone = NotchDock.Zone(_screen, edge, NotchOptions.ZoneWidthDip(s) * _scale, NotchOptions.ZoneHeightPx);
+            grab = NotchHandleShape.Grab(_screen, edge, _scale);
+            keep = NotchHandleShape.Keep(_screen, edge, zone, _scale);
+        }
+        else if (under is { } over)
         {
             double scale = underMonitor!.Scale;
-            if (NotchOptions.AllScreens(s) || over == primary)
+            // While the desktop keeps it on the primary screen there is nothing for the pointer to open there.
+            if ((NotchOptions.AllScreens(s) || over == primary) && !(_onDesktop && over == primary))
             {
-                var candidate = NotchTrigger.ZoneFor(over, NotchOptions.ZoneWidthDip(s) * scale, NotchOptions.ZoneHeightPx);
-                if (NotchScreens.HasTopEdge(over, screens, candidate.X, candidate.Right)) zone = candidate;
+                var candidate = NotchDock.Zone(over, edge, NotchOptions.ZoneWidthDip(s) * scale, NotchOptions.ZoneHeightPx);
+                if (NotchDock.HasEdge(over, screens, edge, candidate)) zone = candidate;
             }
         }
         if (_trigger.IsOpen)
         {
-            var (w, h) = (_window ?? throw new InvalidOperationException()).SizePx(_scale);
-            panel = NotchTrigger.PanelFor(_screen, w, h, NotchOptions.CloseMarginDip * _scale);
+            var (w, h, _) = NotchWindow.SizePx(NotchGrid.For(edge), _scale, _work);
+            panel = NotchDock.Panel(_screen, _work, edge, w, h, NotchOptions.CloseMarginDip * _scale);
         }
 
-        bool needsState = _trigger.IsOpen || (!zone.IsEmpty && zone.Contains(px, py));
-        bool away = needsState && NotchScreens.StepAside(ScreenState.Current());
+        bool needsState = _trigger.IsOpen || _trigger.HandleShown || (!zone.IsEmpty && zone.Contains(px, py));
+        // Full screen on one monitor leaves the others their notch: what counts is the one it is open on, or about to open on.
+        bool away = needsState && Away(_trigger.IsOpen || _trigger.HandleShown ? _screen : under ?? primary, screens);
 
         _trigger.OpenDelayMs = NotchOptions.OpenDelayMs(s);
-        switch (_trigger.Tick(px, py, NotchNative.IsPrimaryButtonDown(), away, zone, panel, Environment.TickCount64))
+        switch (_trigger.Tick(px, py, NotchNative.IsPrimaryButtonDown(), away, zone, panel, Environment.TickCount64, grab, keep))
         {
-            case NotchAction.Open when under is { } here:
-                Open(here, underMonitor!.Scale);
+            case NotchAction.ShowHandle when under is not null:
+                Remember(underMonitor!);
+                break;
+            case NotchAction.Open when under is not null:
+                _onDesktop = false;   // on another screen now; it goes back to the desktop once this one closes
+                _pinRule.Reset();
+                Open(underMonitor!);
                 break;
             case NotchAction.Close:
                 _window?.Dismiss();
                 break;
         }
+        SyncHandle();
+    }
+
+    /// <summary>Puts the handle on screen or takes it away, as the trigger says.</summary>
+    private void SyncHandle()
+    {
+        if (!_trigger.HandleShown)
+        {
+            _handle?.Dispose();
+            _handle = null;
+            return;
+        }
+        if (_handle is not null) return;
+        var area = NotchHandleShape.Bounds(_screen, _edge, _scale);
+        _handle = new NotchHandleWindow(area, NotchHandleShape.Render((int)area.Width, (int)area.Height, _edge, _scale));
     }
 
     /// <summary>The screens, asked again every couple of seconds: they change rarely and listing them is not free.</summary>
@@ -172,11 +262,62 @@ public sealed class NotchService : IDisposable
     private IReadOnlyList<MonitorInfoData>? _monitors;
     private long _monitorsAt;
 
-    private void Open(RectD screen, double scale)
+    /// <summary>Keeps the panel on the primary screen while no window covers the place where it goes there, when the user asked for that.</summary>
+    private void FollowDesktop(AppSettings s, MonitorInfoData main, IReadOnlyList<RectD> screens)
     {
-        _screen = screen;
-        _scale = scale;
-        EnsureWindow().Present(screen, scale);
+        if (!s.NotchEnabled || !s.NotchPinOnDesktop)
+        {
+            if (_onDesktop) _window?.Dismiss();
+            _onDesktop = false;
+            _pinRule.Reset();
+            return;
+        }
+        long now = Environment.TickCount64;
+        if (now - _desktopAt >= 150)   // listing the windows is not free
+        {
+            _desktopAt = now;
+            var work = main.Work ?? main.Bounds;
+            var (w, h, _) = NotchWindow.SizePx(NotchGrid.For(_edge), main.Scale, work);
+            var area = NotchDock.Panel(main.Bounds, work, _edge, w, h);
+            _desktopClear = NotchDesktop.IsClear(area, Windows().Select(w => w.Bounds));
+        }
+        bool wanted = _pinRule.Tick(_desktopClear, now);
+        if (wanted && Away(main.Bounds, screens)) wanted = false;
+
+        // Opened by the pointer on the same screen: from here on the desktop keeps it, so it does not close and come back.
+        if (wanted && !_onDesktop && (!_trigger.IsOpen || _screen == main.Bounds))
+        {
+            bool already = _trigger.IsOpen;
+            _trigger.Reset(pointerInZone: true);
+            _onDesktop = true;
+            if (!already) Open(main);
+        }
+        else if (!wanted && _onDesktop)
+        {
+            _onDesktop = false;
+            _window?.Dismiss();
+        }
+    }
+
+    private IReadOnlyList<DesktopWindow> Windows() => NotchNative.WindowsOverDesktop(_window?.Handle ?? 0);
+
+    private bool Away(RectD screen, IReadOnlyList<RectD> screens)
+    {
+        var state = ScreenState.Current();
+        return NotchScreens.SomethingFullScreen(state) && NotchScreens.StepAside(state, screen, screens, Windows());
+    }
+
+    private void Remember(MonitorInfoData monitor)
+    {
+        _screen = monitor.Bounds;
+        _work = monitor.Work ?? monitor.Bounds;
+        _scale = monitor.Scale;
+    }
+
+    private void Open(MonitorInfoData monitor)
+    {
+        Remember(monitor);
+        EnsureWindow().Present(_screen, _work, _scale);
     }
 
     private NotchWindow EnsureWindow()
@@ -185,12 +326,13 @@ public sealed class NotchService : IDisposable
         {
             AppLog.Info("Notch: creating the window");
             _window = new NotchWindow(this);
+            _window.Dock(_edge);
         }
         if (_dirty)
         {
             _dirty = false;
             AppLog.Info("Notch: building the pages");
-            _window.Rebuild(NotchLayout.Normalize(Services.Settings.Current.NotchPages));
+            _window.Rebuild(NotchOptions.Pages(Services.Settings.Current, NotchGrid.For(_edge)));
             AppLog.Info("Notch: pages built");
         }
         return _window;
@@ -203,12 +345,10 @@ public sealed class NotchService : IDisposable
         _pinned = true;
         _poll.Start();
         var main = Monitors().FirstOrDefault(m => m.IsPrimary) ?? Monitors()[0];
-        var primary = main.Bounds;
-        double scale = main.Scale;
-        _screen = primary;
-        _scale = scale;
+        _onDesktop = false;
         _trigger.MarkOpen();
-        EnsureWindow().Present(primary, scale);
+        SyncHandle();
+        Open(main);
     }
 
     /// <summary>The "show for a few seconds" button of the settings page: works even with the notch switched off.</summary>
@@ -312,7 +452,7 @@ public sealed class NotchService : IDisposable
         _typing = false;
         _noteSaver?.Stop();
         _notebook?.Save();
-        if (!_editing && !_pinned && IsOpen) _trigger.MarkOpen();
+        if (!_editing && !_pinned && !_onDesktop && IsOpen) _trigger.MarkOpen();
     }
 
     /// <summary>The note changed: written once the typing pauses, not at every key.</summary>
@@ -407,7 +547,7 @@ public sealed class NotchService : IDisposable
         _editing = true;
         _pinned = true;
         _enabledWhileEditing = Services.Settings.Current.NotchEnabled;
-        _editBase = NotchLayout.Normalize(Services.Settings.Current.NotchPages);
+        _editBase = NotchOptions.Pages(Services.Settings.Current, NotchGrid.For(_edge));
         (_editedPlace, _placeEdited) = (null, false);
         _window.BeginEdit(_editBase);
     }
@@ -415,20 +555,22 @@ public sealed class NotchService : IDisposable
     public void FinishEdit(bool save)
     {
         if (!_editing || _window is null) return;
-        var pages = save ? _window.EditedPages : NotchLayout.Normalize(Services.Settings.Current.NotchPages);
+        var grid = NotchGrid.For(_edge);
+        var pages = save ? _window.EditedPages : NotchOptions.Pages(Services.Settings.Current, grid);
         _editing = false;
         _pinned = false;
         var (place, placeEdited) = (_editedPlace, _placeEdited);
         (_editedPlace, _placeEdited) = (null, false);
         if (save) Services.ApplySettings(s =>
         {
-            s.NotchPages = pages;
+            NotchOptions.SetPages(s, grid, pages);
             if (placeEdited) s.NotchWeatherPlace = place;
         });
         _window.EndEdit(pages);
         // Back to normal: it closes when the pointer leaves, or right away when the notch is off (opened by the settings page).
-        if (Services.Settings.Current.NotchEnabled) _trigger.MarkOpen();
-        else Close();
+        if (!Services.Settings.Current.NotchEnabled) Close();
+        else if (_onDesktop) _trigger.Reset(pointerInZone: true);   // the desktop keeps it
+        else _trigger.MarkOpen();
     }
 
     /// <summary>Closes the panel and makes the pointer leave the strip before it can open again.</summary>
@@ -436,7 +578,11 @@ public sealed class NotchService : IDisposable
     {
         _pinned = false;
         _trigger.Reset(pointerInZone: true);
+        // A card that opens a program closes the panel before the program's window is up: the desktop must not bring it back at once.
+        _pinRule.Hold(Environment.TickCount64);
+        _onDesktop = false;
         _window?.Dismiss();
+        SyncHandle();
         if (!Services.Settings.Current.NotchEnabled) _poll.Stop();
     }
 
@@ -453,6 +599,7 @@ public sealed class NotchService : IDisposable
     {
         _shutdownWarning?.Stop();
         _poll.Stop();
+        _handle?.Dispose();
         _window?.HideNow();
         _notebook?.Save();
         _performance?.Dispose();

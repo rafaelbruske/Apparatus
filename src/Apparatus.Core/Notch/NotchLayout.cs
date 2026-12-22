@@ -157,9 +157,10 @@ public static class NotchLayout
     /// Where each card of a page sits: at its own place when it has one that is inside the grid and free, at the first free spot otherwise.
     /// A card that does not fit gets null.
     /// </summary>
-    public static IReadOnlyList<NotchPlacement?> Arrange(IReadOnlyList<NotchCard> cards)
+    public static IReadOnlyList<NotchPlacement?> Arrange(IReadOnlyList<NotchCard> cards, NotchGrid? grid = null)
     {
-        var taken = new bool[MaxRows, Columns];
+        grid ??= NotchGrid.Wide;
+        var taken = new bool[grid.Rows, grid.Columns];
         var result = new NotchPlacement?[cards.Count];
         // The places already chosen come first, so that a card without one cannot take them.
         for (int i = 0; i < cards.Count; i++)
@@ -181,30 +182,31 @@ public static class NotchLayout
     }
 
     /// <summary>Writes on each card the place it is shown at, so that it stays there whatever happens to the others.</summary>
-    public static void Pin(NotchPage page)
+    public static void Pin(NotchPage page, NotchGrid? grid = null)
     {
-        var spots = Arrange(page.Cards);
+        var spots = Arrange(page.Cards, grid);
         for (int i = 0; i < page.Cards.Count; i++)
         {
             if (spots[i] is { } spot) (page.Cards[i].Column, page.Cards[i].Row) = (spot.Column, spot.Row);
         }
     }
 
-    public static bool Fits(NotchPage page, NotchCard card) => Arrange(page.Cards.Append(card).ToList()).All(spot => spot is not null);
+    public static bool Fits(NotchPage page, NotchCard card, NotchGrid? grid = null) => Arrange(page.Cards.Append(card).ToList(), grid).All(spot => spot is not null);
 
     /// <summary>
     /// Puts one card of a page at a cell (kept inside the grid). The cards in its way move to the free spot nearest to where they were, the
     /// others stay. Null when they cannot all fit that way.
     /// </summary>
-    public static NotchPlacement[]? TryPlace(IReadOnlyList<NotchPlacement> spots, int index, int column, int row)
+    public static NotchPlacement[]? TryPlace(IReadOnlyList<NotchPlacement> spots, int index, int column, int row, NotchGrid? grid = null)
     {
+        grid ??= NotchGrid.Wide;
         if (index < 0 || index >= spots.Count) return null;
         var held = spots[index];
-        if (held.Cols > Columns || held.Rows > MaxRows) return null;
+        if (held.Cols > grid.Columns || held.Rows > grid.Rows) return null;
         var result = spots.ToArray();
-        result[index] = held with { Column = Math.Clamp(column, 0, Columns - held.Cols), Row = Math.Clamp(row, 0, MaxRows - held.Rows) };
+        result[index] = held with { Column = Math.Clamp(column, 0, grid.Columns - held.Cols), Row = Math.Clamp(row, 0, grid.Rows - held.Rows) };
 
-        var taken = new bool[MaxRows, Columns];
+        var taken = new bool[grid.Rows, grid.Columns];
         Take(taken, result[index]);
         var moving = new List<int>();
         for (int i = 0; i < spots.Count; i++)
@@ -289,9 +291,10 @@ public static class NotchLayout
     /// default, a card that does not fit its page moves on to the next one (a new page, up to <see cref="MaxPages"/>; after that it is
     /// dropped) and pages left empty are removed. Never returns fewer than one page. Null gives the default layout.
     /// </summary>
-    public static List<NotchPage> Normalize(IEnumerable<NotchPage>? pages)
+    public static List<NotchPage> Normalize(IEnumerable<NotchPage>? pages, NotchGrid? grid = null)
     {
-        if (pages is null) return CreateDefault();
+        grid ??= NotchGrid.Wide;
+        if (pages is null) return grid == NotchGrid.Wide ? CreateDefault() : Reflow(CreateDefault(), grid);
 
         var pending = new List<NotchCard>();
         var result = new List<NotchPage>();
@@ -303,30 +306,47 @@ public static class NotchLayout
                 var clean = card.Clone();
                 clean.Kind = kind.Id;
                 clean.Arg = clean.Arg?.Trim() ?? "";
-                if (!kind.AllowsSize(clean.Cols, clean.Rows)) (clean.Cols, clean.Rows) = (kind.DefaultSize.Cols, kind.DefaultSize.Rows);
+                var size = grid.Fit(kind, clean.Cols, clean.Rows);
+                (clean.Cols, clean.Rows) = (size.Cols, size.Rows);
                 pending.Add(clean);
             }
             // A page boundary is kept: the cards of this source page make a page of their own. What does not fit stays in `pending`
             // and goes in front of the next page's cards.
-            if (pending.Count > 0) result.Add(Fill(pending));
+            if (pending.Count > 0) result.Add(Fill(pending, grid));
         }
 
         // What is still left after the last page goes on to new pages.
-        while (pending.Count > 0 && result.Count < MaxPages) result.Add(Fill(pending));
+        while (pending.Count > 0 && result.Count < MaxPages) result.Add(Fill(pending, grid));
 
         if (result.Count == 0) result.Add(new NotchPage());
-        foreach (var page in result) Pin(page);
+        foreach (var page in result) Pin(page, grid);
         return result.Take(MaxPages).ToList();
     }
 
+    /// <summary>
+    /// The same cards laid out for another grid, from scratch: each page read from left to right becomes a page read from top to bottom,
+    /// with the sizes that do not fit there made smaller.
+    /// </summary>
+    public static List<NotchPage> Reflow(IEnumerable<NotchPage> pages, NotchGrid grid)
+    {
+        var copy = new List<NotchPage>();
+        foreach (var page in Normalize(pages))
+        {
+            var ordered = page.Cards.OrderBy(c => c.Column).ThenBy(c => c.Row).Select(c => c.Clone()).ToList();
+            foreach (var card in ordered) (card.Column, card.Row) = (null, null);
+            copy.Add(new NotchPage { Cards = ordered });
+        }
+        return Normalize(copy, grid);
+    }
+
     /// <summary>Takes from the front of <paramref name="pending"/> the cards that fit one page; the rest stay in the list.</summary>
-    private static NotchPage Fill(List<NotchCard> pending)
+    private static NotchPage Fill(List<NotchCard> pending, NotchGrid grid)
     {
         var page = new NotchPage();
         var rest = new List<NotchCard>();
         foreach (var card in pending)
         {
-            if (Fits(page, card)) page.Cards.Add(card);
+            if (Fits(page, card, grid)) page.Cards.Add(card);
             else rest.Add(card);
         }
         pending.Clear();
@@ -337,27 +357,27 @@ public static class NotchLayout
     // ------------------------------------------------------------ editing (used by the settings page)
 
     /// <summary>Adds a card to the first page with room, or to a new page. False when every page is full and there are already <see cref="MaxPages"/>.</summary>
-    public static bool Add(List<NotchPage> pages, NotchCard card)
+    public static bool Add(List<NotchPage> pages, NotchCard card, NotchGrid? grid = null)
     {
         foreach (var page in pages)
         {
-            if (!Fits(page, card)) continue;
+            if (!Fits(page, card, grid)) continue;
             page.Cards.Add(card);
-            Pin(page);
+            Pin(page, grid);
             return true;
         }
-        return AddOnNewPage(pages, card);
+        return AddOnNewPage(pages, card, grid);
     }
 
     /// <summary>
     /// Adds a card to a page of its own after the others. False when there are already <see cref="MaxPages"/>. An empty page is not kept
     /// (see <see cref="Normalize"/>), so a new page comes into being together with its first card.
     /// </summary>
-    public static bool AddOnNewPage(List<NotchPage> pages, NotchCard card)
+    public static bool AddOnNewPage(List<NotchPage> pages, NotchCard card, NotchGrid? grid = null)
     {
         if (pages.Count >= MaxPages) return false;
         var page = new NotchPage { Cards = { card } };
-        Pin(page);
+        Pin(page, grid);
         pages.Add(page);
         return true;
     }
@@ -366,11 +386,11 @@ public static class NotchLayout
     /// Whether two layouts show the same cards, in the same order, sizes, places and pages. The place compared is the one a card is shown
     /// at: not having one yet and having the one it would get are the same layout.
     /// </summary>
-    public static bool Same(IReadOnlyList<NotchPage> first, IReadOnlyList<NotchPage> second) =>
-        first.Count == second.Count && first.Zip(second).All(pair => Shown(pair.First).SequenceEqual(Shown(pair.Second)));
+    public static bool Same(IReadOnlyList<NotchPage> first, IReadOnlyList<NotchPage> second, NotchGrid? grid = null) =>
+        first.Count == second.Count && first.Zip(second).All(pair => Shown(pair.First, grid).SequenceEqual(Shown(pair.Second, grid)));
 
-    private static IEnumerable<(string, int, int, string, NotchPlacement?)> Shown(NotchPage page) =>
-        page.Cards.Zip(Arrange(page.Cards), (card, spot) => (card.Kind, card.Cols, card.Rows, card.Arg, spot));
+    private static IEnumerable<(string, int, int, string, NotchPlacement?)> Shown(NotchPage page, NotchGrid? grid) =>
+        page.Cards.Zip(Arrange(page.Cards, grid), (card, spot) => (card.Kind, card.Cols, card.Rows, card.Arg, spot));
 
     /// <summary>Removes a card; a page left empty goes away too (but the last page stays).</summary>
     public static void Remove(List<NotchPage> pages, int pageIndex, int cardIndex)
@@ -385,20 +405,21 @@ public static class NotchLayout
     /// where it is when it can; or else the cards in its way give room; or else it goes to the nearest free spot; and only when none of that
     /// works is the page laid out again.
     /// </summary>
-    public static bool Resize(List<NotchPage> pages, int pageIndex, int cardIndex, NotchSize size)
+    public static bool Resize(List<NotchPage> pages, int pageIndex, int cardIndex, NotchSize size, NotchGrid? grid = null)
     {
+        grid ??= NotchGrid.Wide;
         if (pageIndex < 0 || pageIndex >= pages.Count || cardIndex < 0 || cardIndex >= pages[pageIndex].Cards.Count) return false;
         var card = pages[pageIndex].Cards[cardIndex];
-        if (NotchCatalog.Find(card.Kind) is not { } kind || !kind.AllowsSize(size.Cols, size.Rows)) return false;
+        if (NotchCatalog.Find(card.Kind) is not { } kind || !kind.AllowsSize(size.Cols, size.Rows) || !grid.Takes(size)) return false;
 
         var cards = pages[pageIndex].Cards;
-        var now = Arrange(cards);
+        var now = Arrange(cards, grid);
         if (now.Any(spot => spot is null)) return false;
         var spots = now.Select(spot => spot!.Value).ToArray();
 
         var old = spots[cardIndex];
-        int column = Math.Clamp(old.Column, 0, Math.Max(0, Columns - size.Cols)), row = Math.Clamp(old.Row, 0, Math.Max(0, MaxRows - size.Rows));
-        var taken = new bool[MaxRows, Columns];
+        int column = Math.Clamp(old.Column, 0, Math.Max(0, grid.Columns - size.Cols)), row = Math.Clamp(old.Row, 0, Math.Max(0, grid.Rows - size.Rows));
+        var taken = new bool[grid.Rows, grid.Columns];
         for (int i = 0; i < spots.Length; i++)
         {
             if (i != cardIndex) Take(taken, spots[i]);
@@ -415,7 +436,7 @@ public static class NotchLayout
             result = spots.ToArray();
             result[cardIndex] = beside;
         }
-        result ??= TryPlace(spots, cardIndex, column, row);
+        result ??= TryPlace(spots, cardIndex, column, row, grid);
         if (result is null && Nearest(taken, size.Cols, size.Rows, column, row) is { } elsewhere)
         {
             result = spots.ToArray();
@@ -423,7 +444,7 @@ public static class NotchLayout
         }
         if (result is null)
         {
-            var packed = Arrange(spots.Select(s => new NotchSize(s.Cols, s.Rows)).ToList());
+            var packed = Arrange(spots.Select(s => new NotchSize(s.Cols, s.Rows)).ToList(), grid.Columns, grid.Rows);
             if (packed.Any(spot => spot is null)) return false;
             result = packed.Select(spot => spot!.Value).ToArray();
         }

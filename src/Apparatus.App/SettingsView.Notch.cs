@@ -19,6 +19,9 @@ public sealed partial class SettingsView
         NotchDelayBox.Value = NotchOptions.OpenDelayMs(s);
         NotchZoneBox.Value = NotchOptions.ZoneWidthDip(s);
         Select(NotchScreensBox, NotchOptions.AllScreens(s) ? "all" : "primary");
+        NotchPinSwitch.IsOn = s.NotchPinOnDesktop;
+        NotchHandleSwitch.IsOn = s.NotchShowHandle;
+        ShowNotchPosition();
         ShowNotchCity();
         ShowNotchTemperatures();
     }
@@ -45,6 +48,53 @@ public sealed partial class SettingsView
         if (_loading) return;
         string tag = TagOf(NotchScreensBox);
         if (tag.Length > 0) _services.ApplySettings(s => s.NotchScreens = tag);
+    }
+
+    private static readonly Dictionary<NotchEdge, string> EdgeNames = new()
+    {
+        [NotchEdge.Top] = "Topo", [NotchEdge.Left] = "Esquerda", [NotchEdge.Right] = "Direita", [NotchEdge.Bottom] = "Parte inferior",
+    };
+
+    /// <summary>The edges to choose from, with the one that has the taskbar switched off, and the one in use selected.</summary>
+    private void ShowNotchPosition()
+    {
+        var taskbar = NotchService.TaskbarEdgeNow();
+        var wanted = NotchOptions.Position(_services.Settings.Current);
+        var used = NotchDock.Effective(wanted, taskbar);
+        bool loading = _loading;
+        _loading = true;
+        foreach (ComboBoxItem item in NotchPositionBox.Items.OfType<ComboBoxItem>())
+        {
+            var edge = NotchDock.Parse(item.Tag as string);
+            item.IsEnabled = edge != taskbar;
+            item.Content = EdgeNames[edge] + (edge == taskbar ? " (ocupada pela barra de tarefas)" : "");
+        }
+        Select(NotchPositionBox, NotchDock.Name(used));
+        _loading = loading;
+        NotchPositionNote.Text = used != wanted
+            ? $"A barra de tarefas está na posição escolhida ({EdgeNames[wanted]}): o notch usa {EdgeNames[used]} enquanto isso."
+            : "Nas laterais o painel fica em pé, com 2 colunas, e tem um arranjo próprio de cartões; os mais largos aparecem menores ali.";
+    }
+
+    private void OnNotchPositionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        string tag = TagOf(NotchPositionBox);
+        if (tag.Length == 0) return;
+        _services.ApplySettings(s => s.NotchPosition = tag);
+        ShowNotchPosition();
+    }
+
+    private void OnNotchPinToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.ApplySettings(s => s.NotchPinOnDesktop = NotchPinSwitch.IsOn);
+    }
+
+    private void OnNotchHandleToggled(object sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        _services.ApplySettings(s => s.NotchShowHandle = NotchHandleSwitch.IsOn);
     }
 
     private void OnNotchPreview(object sender, RoutedEventArgs e) => _services.NotchHost?.Preview();

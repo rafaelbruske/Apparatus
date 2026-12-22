@@ -2,7 +2,7 @@ using Apparatus.Core.Capture;
 
 namespace Apparatus.Core.Notch;
 
-public enum NotchAction { None, Open, Close }
+public enum NotchAction { None, Open, Close, ShowHandle, HideHandle }
 
 /// <summary>
 /// Decides when the notch opens and closes from the pointer alone. The app feeds it the pointer a few times a second; it answers with
@@ -13,9 +13,19 @@ public enum NotchAction { None, Open, Close }
 /// To close, the pointer has to stay out of the panel for the close delay. After a close (or a click in the zone) the pointer has
 /// to leave the zone before it can open again, otherwise it would open again at once.
 /// </para>
+/// <para>
+/// With <see cref="UseHandle"/> the rest in the zone only brings up a small handle (<see cref="NotchAction.ShowHandle"/>); the panel opens
+/// when the pointer then goes onto it, and the handle goes away when the pointer wanders off, clicks or something goes full screen.
+/// </para>
 /// </summary>
 public sealed class NotchTrigger
 {
+    /// <summary>How long the pointer stays on the handle before the panel opens: enough that only crossing it does nothing.</summary>
+    public const int HandleDwellMs = 120;
+
+    /// <summary>How long the handle waits for a pointer that wandered off before it goes away.</summary>
+    public const int HandleLingerMs = 600;
+
     private long? _enteredAt;
     private long? _leftAt;
     private bool _mustLeaveZone;
@@ -30,12 +40,18 @@ public sealed class NotchTrigger
 
     public int CloseDelayMs { get; set; }
 
+    /// <summary>Ask for a move onto a handle before opening, instead of opening after the rest at the edge.</summary>
+    public bool UseHandle { get; set; }
+
     public bool IsOpen { get; private set; }
+
+    public bool HandleShown { get; private set; }
 
     /// <summary>Gives the state back to "closed", for when the window was closed by something else (the setting was switched off, a pin ended).</summary>
     public void Reset(bool pointerInZone = true)
     {
         IsOpen = false;
+        HandleShown = false;
         _enteredAt = null;
         _leftAt = null;
         _mustLeaveZone = pointerInZone;
@@ -45,6 +61,7 @@ public sealed class NotchTrigger
     public void MarkOpen()
     {
         IsOpen = true;
+        HandleShown = false;
         _enteredAt = null;
         _leftAt = null;
     }
@@ -56,9 +73,13 @@ public sealed class NotchTrigger
     /// <param name="zone">The hot zone, in screen pixels.</param>
     /// <param name="panel">The panel as it is on screen when open, in screen pixels (already including any margin to forgive).</param>
     /// <param name="nowMs">A clock that only goes forward, in milliseconds.</param>
-    public NotchAction Tick(double x, double y, bool buttonDown, bool stepAside, RectD zone, RectD panel, long nowMs)
+    /// <param name="grab">Where the pointer has to be on the handle to open (only with <see cref="UseHandle"/>).</param>
+    /// <param name="keep">While the pointer is in here the handle stays (only with <see cref="UseHandle"/>).</param>
+    public NotchAction Tick(double x, double y, bool buttonDown, bool stepAside, RectD zone, RectD panel, long nowMs,
+        RectD grab = default, RectD keep = default)
     {
         if (IsOpen) return TickOpen(x, y, stepAside, panel, nowMs);
+        if (HandleShown) return TickHandle(x, y, buttonDown, stepAside, zone, grab, keep, nowMs);
 
         bool inZone = Contains(zone, x, y);
         if (!inZone)
@@ -79,10 +100,53 @@ public sealed class NotchTrigger
         _enteredAt ??= nowMs;
         if (nowMs - _enteredAt < OpenDelayMs) return NotchAction.None;
 
-        IsOpen = true;
         _enteredAt = null;
         _leftAt = null;
+        if (UseHandle)
+        {
+            HandleShown = true;
+            return NotchAction.ShowHandle;
+        }
+        IsOpen = true;
         return NotchAction.Open;
+    }
+
+    private NotchAction TickHandle(double x, double y, bool buttonDown, bool stepAside, RectD zone, RectD grab, RectD keep, long nowMs)
+    {
+        if (!UseHandle) return HideHandle(mustLeaveZone: Contains(zone, x, y));   // switched off with the handle up
+
+        // Clicks pass through the handle to the program below: a click there was meant for that program.
+        bool near = Contains(keep, x, y);
+        if (stepAside || (buttonDown && near)) return HideHandle(mustLeaveZone: true);
+
+        if (Contains(grab, x, y))
+        {
+            _leftAt = null;
+            _enteredAt ??= nowMs;
+            if (nowMs - _enteredAt < HandleDwellMs) return NotchAction.None;
+            HandleShown = false;
+            IsOpen = true;
+            _enteredAt = null;
+            return NotchAction.Open;
+        }
+
+        _enteredAt = null;
+        if (near)
+        {
+            _leftAt = null;
+            return NotchAction.None;
+        }
+        _leftAt ??= nowMs;
+        return nowMs - _leftAt >= HandleLingerMs ? HideHandle(mustLeaveZone: false) : NotchAction.None;
+    }
+
+    private NotchAction HideHandle(bool mustLeaveZone)
+    {
+        HandleShown = false;
+        _enteredAt = null;
+        _leftAt = null;
+        _mustLeaveZone = mustLeaveZone;
+        return NotchAction.HideHandle;
     }
 
     private NotchAction TickOpen(double x, double y, bool stepAside, RectD panel, long nowMs)
@@ -109,21 +173,4 @@ public sealed class NotchTrigger
     }
 
     private static bool Contains(RectD r, double x, double y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
-
-    /// <summary>
-    /// The hot zone on a screen: a strip centered on the top edge, as wide as asked (kept inside the screen) and a few pixels tall. The
-    /// pointer cannot go above the screen, so it has to be on the very first rows.
-    /// </summary>
-    public static RectD ZoneFor(RectD screen, double widthPx, double heightPx)
-    {
-        double width = Math.Min(Math.Max(widthPx, 1), screen.Width);
-        return new RectD(screen.X + (screen.Width - width) / 2, screen.Y, width, Math.Max(heightPx, 1));
-    }
-
-    /// <summary>The panel's rectangle on a screen, centered on the top edge; <paramref name="forgivePx"/> widens it on the sides and the bottom.</summary>
-    public static RectD PanelFor(RectD screen, double widthPx, double heightPx, double forgivePx = 0)
-    {
-        double width = Math.Min(widthPx, screen.Width);
-        return new RectD(screen.X + (screen.Width - width) / 2 - forgivePx, screen.Y, width + 2 * forgivePx, heightPx + forgivePx);
-    }
 }

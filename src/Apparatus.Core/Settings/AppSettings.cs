@@ -164,7 +164,7 @@ public sealed class AppSettings
     /// <summary>Hotkey of the automatic capture, which saves straight into <see cref="CaptureSaveFolder"/>.</summary>
     public string CaptureQuickHotkey { get; set; } = "Shift+PrintScreen";
 
-    // ---- Notch: a panel of widgets that comes down from the top edge of the screen
+    // ---- Notch: a panel of widgets that comes out of an edge of the screen
 
     /// <summary>Opt-in: it watches where the pointer rests, so it starts switched off.</summary>
     public bool NotchEnabled { get; set; }
@@ -178,6 +178,15 @@ public sealed class AppSettings
     /// <summary>"all" (the top edge of any screen) or "primary".</summary>
     public string NotchScreens { get; set; } = "all";
 
+    /// <summary>"top", "bottom", "left" or "right". The edge that has the taskbar is not used (see <see cref="NotchDock"/>).</summary>
+    public string NotchPosition { get; set; } = "top";
+
+    /// <summary>Resting at the edge only brings up a small handle; the panel opens when the pointer goes onto it.</summary>
+    public bool NotchShowHandle { get; set; }
+
+    /// <summary>Keep the panel on screen while no window covers the place where it goes, on the primary screen.</summary>
+    public bool NotchPinOnDesktop { get; set; }
+
     /// <summary>The city of the weather card; null until the user picks one, and nothing about the weather is asked before that.</summary>
     public WeatherPlace? NotchWeatherPlace { get; set; }
 
@@ -186,6 +195,9 @@ public sealed class AppSettings
 
     /// <summary>The cards of the notch, page by page.</summary>
     public List<NotchPage> NotchPages { get; set; } = NotchLayout.CreateDefault();
+
+    /// <summary>The cards as arranged on a side of the screen; null until they are edited there.</summary>
+    public List<NotchPage>? NotchSidePages { get; set; }
 
     public string DefaultSearchEngine { get; set; } = "g";
 

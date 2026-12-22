@@ -21,7 +21,6 @@ public sealed partial class NotchWindow
 {
     private const double DragStartDip = 4;
     private const double Step0 = CellDip + GapDip;
-    private const double GridWidth = NotchLayout.Columns * Step0 - GapDip;
 
     private NotchEditor? _editor;
     private readonly List<List<EditItem>> _items = new();
@@ -56,7 +55,7 @@ public sealed partial class NotchWindow
 
     public void BeginEdit(IReadOnlyList<NotchPage> pages)
     {
-        _editor = new NotchEditor(pages);
+        _editor = new NotchEditor(pages, _grid);
         Redraw();
     }
 
@@ -222,7 +221,7 @@ public sealed partial class NotchWindow
         if (_items[page].FirstOrDefault(i => ReferenceEquals(i.Card, card)) is not { } item || Spot(page, card) is not { } spot) return;
 
         var at = e.GetCurrentPoint(_root).Position;
-        _drag = new DragState { Page = page, Item = item, Start = at, Grab = new Point(at.X - PadDip - spot.Column * Step0, at.Y - PadDip - spot.Row * Step0) };
+        _drag = new DragState { Page = page, Item = item, Start = at, Grab = new Point(at.X - GridLeft - spot.Column * Step0, at.Y - PadDip - spot.Row * Step0) };
         if (_dragTimer is null)
         {
             _dragTimer = DispatcherQueue.CreateTimer();
@@ -244,7 +243,7 @@ public sealed partial class NotchWindow
     private Point PointerOnPanel()
     {
         var (x, y) = WindowHelpers.CursorPosition();
-        double scale = WindowHelpers.GetScale(_hwnd);
+        double scale = WindowHelpers.GetScale(_hwnd) * _fit;
         return new Point((x - AppWindow.Position.X) / scale, (y - AppWindow.Position.Y) / scale);
     }
 
@@ -283,10 +282,10 @@ public sealed partial class NotchWindow
         {
             FlipPage(drag, turn);
         }
-        else if (side == 0 && dot < 0 && at.X >= PadDip && at.X < PadDip + GridWidth)
+        else if (side == 0 && dot < 0 && at.X >= GridLeft && at.X < GridLeft + GridWidth)
         {
             // The cell the corner of the card in the hand is nearest to, so that it lands where it is seen.
-            int column = (int)Math.Round((Canvas.GetLeft(drag.Ghost) - PadDip) / Step0), row = (int)Math.Round((Canvas.GetTop(drag.Ghost) - PadDip) / Step0);
+            int column = (int)Math.Round((Canvas.GetLeft(drag.Ghost) - GridLeft) / Step0), row = (int)Math.Round((Canvas.GetTop(drag.Ghost) - PadDip) / Step0);
             if (_editor.Drag(drag.Page, _editor.Pages[drag.Page].Cards.IndexOf(drag.Item.Card), column, row)) Place(drag);
         }
     }
@@ -331,14 +330,14 @@ public sealed partial class NotchWindow
     }
 
     /// <summary>The strips above and below the cards that turn the page, shown faintly while dragging.</summary>
-    private static Border EdgeBar(double top)
+    private Border EdgeBar(double top)
     {
         var bar = new Border
         {
             Width = GridWidth, Height = 5, CornerRadius = new CornerRadius(2.5), Opacity = 0.25,
             Background = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
         };
-        Canvas.SetLeft(bar, PadDip);
+        Canvas.SetLeft(bar, GridLeft);
         Canvas.SetTop(bar, top);
         return bar;
     }
@@ -419,7 +418,7 @@ public sealed partial class NotchWindow
     {
         var cards = _editor!.Pages[page].Cards;
         int index = cards.IndexOf(card);
-        return index < 0 ? null : NotchLayout.Arrange(cards)[index];
+        return index < 0 ? null : NotchLayout.Arrange(cards, _grid)[index];
     }
 
     /// <summary>Ends the drag with the button released at a point of the panel.</summary>
@@ -471,13 +470,13 @@ public sealed partial class NotchWindow
 
     private Grid BuildEditFooter()
     {
-        var add = TextButton("", "Adicionar", "Escolhe um cartão novo para o notch.", OpenCatalog);
+        var add = TextButton("", "Adicionar", "Escolhe um cartão novo para o notch.", OpenCatalog, iconOnly: Tall);
         // Only the icon: the strip has no room for a second word beside the line of hints.
         var pageMenu = TextButton("\uE7C3", "Página", "Muda esta página de lugar ou a remove.", OpenPageMenu, iconOnly: true);
         var left = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(PadDip, 0, 0, 4),
+            Margin = new Thickness(Tall ? 10 : PadDip, 0, 0, 4),
         };
         left.Children.Add(add);
         left.Children.Add(pageMenu);
@@ -491,7 +490,7 @@ public sealed partial class NotchWindow
         var right = new StackPanel
         {
             Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(0, 0, PadDip, 4),
+            Margin = new Thickness(0, 0, Tall ? 10 : PadDip, 4),
         };
         right.Children.Add(cancel);
         right.Children.Add(done);
@@ -524,7 +523,7 @@ public sealed partial class NotchWindow
     {
         if (_drag is not null) return;
         if (_catalog is not null) { CloseCatalog(); return; }
-        var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 9, ItemWidth = 80, ItemHeight = 74 };
+        var tiles = new VariableSizedWrapGrid { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = Tall ? 3 : 9, ItemWidth = 80, ItemHeight = 74, HorizontalAlignment = HorizontalAlignment.Center };
         foreach (var kind in NotchCatalog.Kinds) tiles.Children.Add(Tile(kind));
         ShowCatalog("Adicionar cartão", tiles);
     }
@@ -589,7 +588,7 @@ public sealed partial class NotchWindow
     {
         if (_drag is not null) return;
         // How blurred the cover behind the card is, in percent.
-        var levels = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var levels = new StackPanel { Orientation = Tall ? Orientation.Vertical : Orientation.Horizontal, Spacing = 6 };
         levels.Children.Add(new TextBlock { Text = "Desfoque da capa:", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 4, 0) });
         foreach (int level in NotchMediaLook.BlurLevels)
         {
@@ -632,7 +631,7 @@ public sealed partial class NotchWindow
     private void PickCity()
     {
         if (_drag is not null) return;
-        var box = new TextBox { PlaceholderText = "Nome da cidade", FontSize = 12, MinHeight = 0, Width = 280, MaxLength = 80, Padding = new Thickness(8, 4, 6, 4) };
+        var box = new TextBox { PlaceholderText = "Nome da cidade", FontSize = 12, MinHeight = 0, Width = Tall ? 236 : 280, MaxLength = 80, Padding = new Thickness(8, 4, 6, 4) };
         // Clicking the box is what gives the panel the keyboard, as in the note card; Esc gives it back.
         box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => BeginTyping(box)), handledEventsToo: true);
         var search = new Button
@@ -678,7 +677,7 @@ public sealed partial class NotchWindow
             else if (e.Key == Windows.System.VirtualKey.Escape) { e.Handled = true; EndTyping(giveFocusBack: true); }
         };
 
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var top = new StackPanel { Orientation = Tall ? Orientation.Vertical : Orientation.Horizontal, Spacing = 8 };
         top.Children.Add(box);
         top.Children.Add(search);
         top.Children.Add(status);
@@ -701,7 +700,7 @@ public sealed partial class NotchWindow
     {
         if (_drag is not null) return;
         var apps = _owner.Services.Apps.All;
-        var box = new TextBox { PlaceholderText = "Nome do aplicativo ou caminho do programa", FontSize = 12, MinHeight = 0, Width = 380, MaxLength = 260, Padding = new Thickness(8, 4, 6, 4) };
+        var box = new TextBox { PlaceholderText = Tall ? "Nome ou caminho" : "Nome do aplicativo ou caminho do programa", FontSize = 12, MinHeight = 0, Width = Tall ? 236 : 380, MaxLength = 260, Padding = new Thickness(8, 4, 6, 4) };
         box.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => BeginTyping(box)), handledEventsToo: true);
         var status = new TextBlock { FontSize = 12, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
         var results = ChoiceList();
@@ -709,7 +708,7 @@ public sealed partial class NotchWindow
         void Show()
         {
             results.Children.Clear();
-            var found = Apparatus.Core.Actions.AppSuggestions.Find(apps, box.Text, 9);
+            var found = Apparatus.Core.Actions.AppSuggestions.Find(apps, box.Text, Tall ? 15 : 9);
             status.Text = box.Text.Trim().Length == 0 ? "Digite o nome; Enter escolhe o primeiro." : found.Count == 0 ? "Nenhum aplicativo com esse nome." : "";
             foreach (var app in found)
             {
@@ -731,7 +730,7 @@ public sealed partial class NotchWindow
             else status.Text = "Não achei esse aplicativo.";
         };
 
-        var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        var top = new StackPanel { Orientation = Tall ? Orientation.Vertical : Orientation.Horizontal, Spacing = 8 };
         top.Children.Add(box);
         top.Children.Add(status);
         var content = new Grid { RowSpacing = 8 };
@@ -791,7 +790,7 @@ public sealed partial class NotchWindow
         RedrawSoon();
     }
 
-    private static VariableSizedWrapGrid ChoiceList() => new() { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = 3, ItemWidth = 232, ItemHeight = 36 };
+    private VariableSizedWrapGrid ChoiceList() => new() { Orientation = Orientation.Horizontal, MaximumRowsOrColumns = Tall ? 1 : 3, ItemWidth = 232, ItemHeight = 36 };
 
     private static Button Choice(string text, Action click)
     {
@@ -826,7 +825,8 @@ public sealed partial class NotchWindow
         close.Margin = new Thickness(0);
         header.Children.Add(close);
 
-        var panel = new Grid { Margin = new Thickness(PadDip, PadDip, PadDip, 0), RowSpacing = 6 };
+        double side = Tall ? 10 : PadDip;
+        var panel = new Grid { Margin = new Thickness(side, PadDip, side, 0), RowSpacing = 6 };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         panel.Children.Add(header);

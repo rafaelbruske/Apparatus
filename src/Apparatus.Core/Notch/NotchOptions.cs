@@ -18,30 +18,71 @@ public static class NotchOptions
     public static int ZoneWidthDip(AppSettings s) => Math.Clamp(s.NotchZoneWidth, MinZoneWidth, MaxZoneWidth);
 
     public static bool AllScreens(AppSettings s) => !string.Equals(s.NotchScreens, "primary", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The edge the user asked for; the taskbar may force another one (see <see cref="NotchDock.Effective"/>).</summary>
+    public static NotchEdge Position(AppSettings s) => NotchDock.Parse(s.NotchPosition);
+
+    /// <summary>
+    /// The pages to show on a grid. The sides have a layout of their own once the user has edited it there; until then it is the wide one
+    /// laid out again, so that it follows the changes made on the top.
+    /// </summary>
+    public static List<NotchPage> Pages(AppSettings s, NotchGrid grid) =>
+        grid == NotchGrid.Wide ? NotchLayout.Normalize(s.NotchPages)
+        : s.NotchSidePages is { } side ? NotchLayout.Normalize(side, grid)
+        : NotchLayout.Reflow(NotchLayout.Normalize(s.NotchPages), grid);
+
+    public static void SetPages(AppSettings s, NotchGrid grid, List<NotchPage> pages)
+    {
+        if (grid == NotchGrid.Wide) s.NotchPages = pages;
+        else s.NotchSidePages = pages;
+    }
 }
 
-/// <summary>Which screen edges can hold the notch.</summary>
+/// <summary>A window on the desktop, as far as telling whether it has a whole screen to itself goes.</summary>
+/// <param name="Bounds">Its visible frame, in device pixels.</param>
+/// <param name="Caption">It has a title bar.</param>
+/// <param name="Floating">It sits over others without taking their place: always on top, a tool window or owned by another window.</param>
+public sealed record DesktopWindow(Apparatus.Core.Capture.RectD Bounds, bool Caption = true, bool Maximized = false, bool Floating = false);
+
+/// <summary>When the notch keeps out of the way.</summary>
 public static class NotchScreens
 {
     /// <summary>
-    /// The top edge of a screen is only an edge of the desktop when no other screen sits right above it (at least over the strip that
-    /// triggers the notch): otherwise the pointer crosses to the other screen instead of stopping there.
+    /// Whether Windows says something is full screen (a game, a presentation, a full-screen video). It does not say on which screen, so
+    /// the windows are only worth listing when this is true.
     /// </summary>
-    public static bool HasTopEdge(Apparatus.Core.Capture.RectD screen, IEnumerable<Apparatus.Core.Capture.RectD> others, double zoneLeft, double zoneRight)
+    public static bool SomethingFullScreen(Apparatus.Core.Start.UserNotificationState state) =>
+        Apparatus.Core.Start.StartInterceptPolicy.StepAside(state) || state == Apparatus.Core.Start.UserNotificationState.Busy;
+
+    /// <summary>
+    /// Whether the notch stays away from <paramref name="screen"/>: a program has that screen to itself. The other screens keep theirs.
+    /// </summary>
+    /// <param name="windows">The windows on the desktop, front to back.</param>
+    public static bool StepAside(Apparatus.Core.Start.UserNotificationState state, Apparatus.Core.Capture.RectD screen,
+        IEnumerable<Apparatus.Core.Capture.RectD> screens, IReadOnlyList<DesktopWindow> windows)
     {
-        foreach (var o in others)
-        {
-            if (o == screen) continue;
-            bool above = o.Y + o.Height <= screen.Y + 1 && o.Y + o.Height >= screen.Y - 1;   // touches the top edge (a pixel of slack)
-            bool overlaps = o.X < zoneRight && o.X + o.Width > zoneLeft;
-            if (above && overlaps) return false;
-        }
-        return true;
+        if (!SomethingFullScreen(state)) return false;
+        // Presentation settings are about the person, not about one screen.
+        if (state == Apparatus.Core.Start.UserNotificationState.PresentationMode) return true;
+        var taken = screens.Where(s => IsTaken(s, windows)).ToList();
+        // Windows says so and no window shows where: stay away everywhere rather than come down over a game.
+        return taken.Count == 0 || taken.Contains(screen);
     }
 
-    /// <summary>The notch also stays away while a program has the screen to itself (a game, a presentation, a full-screen video).</summary>
-    public static bool StepAside(Apparatus.Core.Start.UserNotificationState state) =>
-        Apparatus.Core.Start.StartInterceptPolicy.StepAside(state) || state == Apparatus.Core.Start.UserNotificationState.Busy;
+    /// <summary>The front window of the screen covers all of it, and is not just a maximized window under an auto-hidden taskbar.</summary>
+    private static bool IsTaken(Apparatus.Core.Capture.RectD screen, IReadOnlyList<DesktopWindow> windows)
+    {
+        foreach (var w in windows)
+        {
+            var b = w.Bounds;
+            bool covers = b.X <= screen.X && b.Y <= screen.Y && b.Right >= screen.Right && b.Bottom >= screen.Bottom;
+            if (covers && !(w.Maximized && w.Caption)) return true;
+            // An ordinary window of this screen in front of it: whatever is full screen behind is not what is being looked at.
+            double x = b.X + b.Width / 2, y = b.Y + b.Height / 2;
+            if (!w.Floating && x >= screen.X && x < screen.Right && y >= screen.Y && y < screen.Bottom) return false;
+        }
+        return false;
+    }
 }
 
 /// <summary>Text for the cards.</summary>

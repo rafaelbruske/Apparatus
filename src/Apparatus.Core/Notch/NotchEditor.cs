@@ -12,7 +12,14 @@ public sealed class NotchEditor
     private Dictionary<NotchCard, NotchPlacement>? _before;
     private bool _dragged;
 
-    public NotchEditor(IEnumerable<NotchPage> pages) => Pages = NotchLayout.Normalize(pages);
+    public NotchEditor(IEnumerable<NotchPage> pages, NotchGrid? grid = null)
+    {
+        Grid = grid ?? NotchGrid.Wide;
+        Pages = NotchLayout.Normalize(pages, Grid);
+    }
+
+    /// <summary>The grid the pages are laid on: wide on the top and bottom edges, tall on the sides.</summary>
+    public NotchGrid Grid { get; }
 
     public List<NotchPage> Pages { get; private set; }
 
@@ -27,12 +34,12 @@ public sealed class NotchEditor
         var cards = Pages[page].Cards;
         if (!ReferenceEquals(cards[card], _held) || _before is null)
         {
-            var now = NotchLayout.Arrange(cards);
+            var now = NotchLayout.Arrange(cards, Grid);
             if (now.Any(spot => spot is null)) return false;
             _held = cards[card];
             _before = cards.Select((c, i) => (c, spot: now[i]!.Value)).ToDictionary(x => x.c, x => x.spot);
         }
-        if (NotchLayout.TryPlace(cards.Select(c => _before[c]).ToList(), card, column, row) is not { } after) return false;
+        if (NotchLayout.TryPlace(cards.Select(c => _before[c]).ToList(), card, column, row, Grid) is not { } after) return false;
 
         bool moved = false;
         for (int i = 0; i < cards.Count; i++)
@@ -62,6 +69,9 @@ public sealed class NotchEditor
         _dragged = false;
     }
 
+    /// <summary>The cards or their sizes changed: the places remembered for the card in the hand are no longer theirs.</summary>
+    private void Forget() => (_held, _before) = (null, null);
+
     /// <summary>The held card is leaving its page: the cards that made room for it go back.</summary>
     private void PutBack()
     {
@@ -77,6 +87,7 @@ public sealed class NotchEditor
     public bool Remove(int page, int card)
     {
         if (!Has(page, card)) return false;
+        Forget();
         NotchLayout.Remove(Pages, page, card);
         Repack();
         return true;
@@ -86,11 +97,12 @@ public sealed class NotchEditor
     public bool NextSize(int page, int card)
     {
         if (!Has(page, card) || NotchCatalog.Find(Pages[page].Cards[card].Kind) is not { } kind) return false;
+        Forget();
         var now = new NotchSize(Pages[page].Cards[card].Cols, Pages[page].Cards[card].Rows);
         int at = kind.Sizes.ToList().IndexOf(now);
         for (int step = 1; step < kind.Sizes.Count; step++)
         {
-            if (NotchLayout.Resize(Pages, page, card, kind.Sizes[(at + step) % kind.Sizes.Count])) return true;
+            if (NotchLayout.Resize(Pages, page, card, kind.Sizes[(at + step) % kind.Sizes.Count], Grid)) return true;
         }
         return false;
     }
@@ -101,14 +113,15 @@ public sealed class NotchEditor
     /// </summary>
     public int? Add(string kindId, int preferredPage, string arg = "")
     {
+        Forget();
         var card = NotchCatalog.NewCard(kindId, arg);
-        if (preferredPage >= 0 && preferredPage < Pages.Count && NotchLayout.Fits(Pages[preferredPage], card))
+        if (preferredPage >= 0 && preferredPage < Pages.Count && NotchLayout.Fits(Pages[preferredPage], card, Grid))
         {
             Pages[preferredPage].Cards.Add(card);
-            NotchLayout.Pin(Pages[preferredPage]);
+            NotchLayout.Pin(Pages[preferredPage], Grid);
             return preferredPage;
         }
-        if (!NotchLayout.Add(Pages, card)) return null;
+        if (!NotchLayout.Add(Pages, card, Grid)) return null;
         return Pages.FindIndex(p => p.Cards.Contains(card));
     }
 
@@ -138,11 +151,11 @@ public sealed class NotchEditor
         else
         {
             to = Pages[target];
-            if (!NotchLayout.Fits(to, moving)) return null;
+            if (!NotchLayout.Fits(to, moving, Grid)) return null;
         }
         PutBack();
         to.Cards.Add(moving);
-        NotchLayout.Pin(to);   // at the same place when it is free there
+        NotchLayout.Pin(to, Grid);   // at the same place when it is free there
         NotchLayout.Remove(Pages, page, card);
         int index = Pages.IndexOf(to);   // before repacking, which copies the pages
         Repack();
@@ -152,7 +165,7 @@ public sealed class NotchEditor
     /// <summary>The cards that lost their room go to the next page instead of vanishing.</summary>
     private void Repack()
     {
-        if (Pages.Any(p => NotchLayout.Arrange(p.Cards).Any(spot => spot is null))) Pages = NotchLayout.Normalize(Pages);
+        if (Pages.Any(p => NotchLayout.Arrange(p.Cards, Grid).Any(spot => spot is null))) Pages = NotchLayout.Normalize(Pages, Grid);
     }
 
     /// <summary>

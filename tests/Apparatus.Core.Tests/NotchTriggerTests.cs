@@ -7,8 +7,8 @@ public class NotchTriggerTests
 {
     // A 1920x1080 screen: the zone is the 320 px strip at the middle of the top, 3 px tall; the open panel is 640x200.
     private static readonly RectD Screen = new(0, 0, 1920, 1080);
-    private static readonly RectD Zone = NotchTrigger.ZoneFor(Screen, 320, 3);
-    private static readonly RectD Panel = NotchTrigger.PanelFor(Screen, 640, 200, forgivePx: 12);
+    private static readonly RectD Zone = NotchDock.Zone(Screen, NotchEdge.Top, 320, 3);
+    private static readonly RectD Panel = NotchDock.Panel(Screen, Screen, NotchEdge.Top, 640, 200, forgive: 12);
 
     private static NotchAction Tick(NotchTrigger t, double x, double y, long ms, bool down = false, bool away = false) =>
         t.Tick(x, y, down, away, Zone, Panel, ms);
@@ -17,13 +17,13 @@ public class NotchTriggerTests
     public void Zone_IsCenteredOnTheTopEdge()
     {
         Assert.Equal(new RectD(800, 0, 320, 3), Zone);
-        Assert.Equal(new RectD(1920 / 2 - 320, 0, 640, 200), NotchTrigger.PanelFor(Screen, 640, 200));
+        Assert.Equal(new RectD(1920 / 2 - 320, 0, 640, 200), NotchDock.Panel(Screen, Screen, NotchEdge.Top, 640, 200));
     }
 
     [Fact]
     public void Zone_KeepsInsideAScreenNarrowerThanAsked()
     {
-        var small = NotchTrigger.ZoneFor(new RectD(0, 0, 200, 100), 500, 3);
+        var small = NotchDock.Zone(new RectD(0, 0, 200, 100), NotchEdge.Top, 500, 3);
         Assert.Equal(new RectD(0, 0, 200, 3), small);
     }
 
@@ -203,27 +203,30 @@ public class NotchScreensTests
 {
     private static readonly RectD Main = new(0, 0, 1920, 1080);
 
+    // The strip from 800 to 1120 on the top edge of the main screen.
+    private static bool Top(params RectD[] screens) => NotchDock.HasEdge(screens[0], screens, NotchEdge.Top, new RectD(800, 0, 320, 3));
+
     [Fact]
-    public void ALoneScreen_HasATopEdge() => Assert.True(NotchScreens.HasTopEdge(Main, new[] { Main }, 800, 1120));
+    public void ALoneScreen_HasATopEdge() => Assert.True(Top(Main));
 
     [Fact]
     public void AScreenRightAboveTheStrip_TakesTheEdgeAway()
     {
         var above = new RectD(0, -1080, 1920, 1080);
-        Assert.False(NotchScreens.HasTopEdge(Main, new[] { Main, above }, 800, 1120));
+        Assert.False(Top(Main, above));
     }
 
     [Fact]
     public void AScreenAboveButNotOverTheStrip_LeavesTheEdge()
     {
         var aboveLeft = new RectD(-1000, -1080, 1200, 1080);   // ends at x = 200, the strip starts at 800
-        Assert.True(NotchScreens.HasTopEdge(Main, new[] { Main, aboveLeft }, 800, 1120));
+        Assert.True(Top(Main, aboveLeft));
     }
 
     [Fact]
     public void AScreenBesideOrBelow_DoesNotMatter()
     {
-        Assert.True(NotchScreens.HasTopEdge(Main, new[] { Main, new RectD(1920, 0, 1920, 1080), new RectD(0, 1080, 1920, 1080) }, 800, 1120));
+        Assert.True(Top(Main, new RectD(1920, 0, 1920, 1080), new RectD(0, 1080, 1920, 1080)));
     }
 
     [Theory]
@@ -232,7 +235,60 @@ public class NotchScreensTests
     [InlineData(Apparatus.Core.Start.UserNotificationState.RunningD3dFullScreen, true)]
     [InlineData(Apparatus.Core.Start.UserNotificationState.PresentationMode, true)]
     public void StepsAsideForFullScreenPrograms(Apparatus.Core.Start.UserNotificationState state, bool away) =>
-        Assert.Equal(away, NotchScreens.StepAside(state));
+        Assert.Equal(away, NotchScreens.SomethingFullScreen(state));
+
+    private const Apparatus.Core.Start.UserNotificationState Busy = Apparatus.Core.Start.UserNotificationState.Busy;
+    private static readonly RectD Second = new(1920, 0, 1920, 1080);
+    private static readonly RectD[] Both = { Main, Second };
+
+    private static bool Away(RectD screen, params DesktopWindow[] windows) => NotchScreens.StepAside(Busy, screen, Both, windows);
+
+    private static DesktopWindow FullScreen(RectD screen) => new(screen, Caption: false);
+
+    [Fact]
+    public void FullScreenOnOneMonitor_LeavesTheOtherItsNotch()
+    {
+        // What was reported: a borderless maximized program on the first screen, an ordinary maximized one on the second.
+        var program = new DesktopWindow(Main, Caption: false, Maximized: true);
+        var browser = new DesktopWindow(Second, Caption: true, Maximized: true);
+
+        Assert.True(Away(Main, browser, program));
+        Assert.False(Away(Second, browser, program));
+        Assert.False(Away(Second, program));   // nothing on the second
+    }
+
+    [Fact]
+    public void FullScreen_StillCounts_UnderThingsThatFloat()
+    {
+        var overlay = new DesktopWindow(new RectD(100, 100, 300, 200), Floating: true);
+        var dialog = new DesktopWindow(new RectD(600, 400, 500, 300), Floating: true);
+
+        Assert.True(Away(Main, overlay, dialog, FullScreen(Main)));
+    }
+
+    [Fact]
+    public void FullScreen_BehindAnOrdinaryWindow_DoesNotCount()
+    {
+        var front = new DesktopWindow(new RectD(2100, 100, 800, 600));
+
+        Assert.False(Away(Second, front, FullScreen(Second), FullScreen(Main)));
+    }
+
+    [Fact]
+    public void FullScreen_NowhereToBeSeen_KeepsTheNotchAwayEverywhere()
+    {
+        var maximized = new DesktopWindow(Main, Caption: true, Maximized: true);
+
+        Assert.True(Away(Main, maximized));
+        Assert.True(Away(Second));
+    }
+
+    [Fact]
+    public void Presentation_IsForEveryScreen_AndAnOrdinaryStateForNone()
+    {
+        Assert.True(NotchScreens.StepAside(Apparatus.Core.Start.UserNotificationState.PresentationMode, Second, Both, new[] { FullScreen(Main) }));
+        Assert.False(NotchScreens.StepAside(Apparatus.Core.Start.UserNotificationState.AcceptsNotifications, Main, Both, new[] { FullScreen(Main) }));
+    }
 }
 
 public class NotchFormatTests
