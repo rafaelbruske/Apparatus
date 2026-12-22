@@ -1,4 +1,4 @@
-using Apparatus.Core.Settings;
+using Apparatus.Core.Install;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 
@@ -11,7 +11,11 @@ public sealed partial class SettingsView
 
     private void LoadUpdates()
     {
-        UpdateSourceBox.Text = _services.Settings.Current.UpdateSource;
+        var s = _services.Settings.Current;
+        UpdateAutoSwitch.IsOn = s.CheckUpdates;
+        Select(UpdateFrequencyBox, s.UpdateCheckFrequency);
+        UpdateFrequencyBox.IsEnabled = s.CheckUpdates;
+        LoadDesktopShortcut();
         RefreshUpdates();
         if (_updatesHooked) return;
         _updatesHooked = true;
@@ -28,27 +32,53 @@ public sealed partial class SettingsView
         UpdateStatusText.Text = u.Status;
         InstallUpdateButton.Visibility = u.AvailableVersion is null ? Visibility.Collapsed : Visibility.Visible;
         if (u.AvailableVersion is { } v) InstallUpdateButton.Content = $"Instalar a versão {v} e reiniciar";
+
+        // Read from the service, so a window opened in the middle of a download shows it too.
+        bool downloading = u.DownloadPercent is not null;
+        UpdateProgressBar.Visibility = downloading ? Visibility.Visible : Visibility.Collapsed;
+        UpdateProgressBar.Value = u.DownloadPercent ?? 0;
+        CheckUpdatesButton.IsEnabled = !downloading;
+        InstallUpdateButton.IsEnabled = !downloading;
     }
 
-    private void OnUpdateSourceLostFocus(object sender, RoutedEventArgs e)
+    private void OnUpdateAutoToggled(object sender, RoutedEventArgs e)
     {
-        string value = UpdateSourceBox.Text.Trim();
-        if (value == _services.Settings.Current.UpdateSource) return;
-        _services.ApplySettings(s => s.UpdateSource = value);
-        _services.Updates.Start();   // a source chosen now starts the daily check without a restart
-        RefreshUpdates();
+        bool on = UpdateAutoSwitch.IsOn;
+        UpdateFrequencyBox.IsEnabled = on;
+        if (on == _services.Settings.Current.CheckUpdates) return;
+        _services.ApplySettings(s => s.CheckUpdates = on);
+        _services.Updates.Start();   // takes effect without a restart
     }
 
-    /// <summary>Fills the source with the official repository: the user turns the GitHub check on by clicking here, it is never the default.</summary>
-    private void OnUseGithub(object sender, RoutedEventArgs e)
+    private void OnUpdateFrequencyChanged(object sender, SelectionChangedEventArgs e)
     {
-        UpdateSourceBox.Text = UpdateSources.OfficialGithubRepository;
-        OnUpdateSourceLostFocus(sender, e);
+        string frequency = TagOf(UpdateFrequencyBox);
+        if (frequency.Length == 0 || frequency == _services.Settings.Current.UpdateCheckFrequency) return;
+        _services.ApplySettings(s => s.UpdateCheckFrequency = frequency);
+    }
+
+    // The shortcut is a file, not a setting: the switch shows whether it is there.
+    private bool _shortcutLoading;
+
+    private void LoadDesktopShortcut()
+    {
+        _shortcutLoading = true;
+        DesktopShortcutSwitch.IsOn = DesktopShortcut.ForCurrentUser().Exists;
+        _shortcutLoading = false;
+    }
+
+    private void OnDesktopShortcutToggled(object sender, RoutedEventArgs e)
+    {
+        if (_shortcutLoading) return;
+        var shortcut = DesktopShortcut.ForCurrentUser();
+        bool done = DesktopShortcutSwitch.IsOn ? shortcut.TryCreate() : shortcut.TryRemove();
+        DesktopShortcutNote.Text = done ? "" : "Não foi possível mudar o atalho. Ele é copiado do atalho do menu Iniciar, criado pelo instalador.";
+        DesktopShortcutNote.Visibility = done ? Visibility.Collapsed : Visibility.Visible;
+        LoadDesktopShortcut();   // show what is really there
     }
 
     private async void OnCheckUpdates(object sender, RoutedEventArgs e)
     {
-        OnUpdateSourceLostFocus(sender, e);
         UpdateStatusText.Text = "Verificando…";
         await _services.Updates.CheckAsync();
         RefreshUpdates();
@@ -56,9 +86,8 @@ public sealed partial class SettingsView
 
     private async void OnInstallUpdate(object sender, RoutedEventArgs e)
     {
-        InstallUpdateButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;   // at once, so a second click cannot land before the first progress report
         await _services.Updates.InstallAndRestartAsync();   // on success the program restarts and never returns here
-        InstallUpdateButton.IsEnabled = true;
         RefreshUpdates();
     }
 }

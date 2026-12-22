@@ -17,6 +17,8 @@ public partial class App : Application
     private AppServices? _services;
     private LauncherWindow? _launcher;
     private SettingsWindow? _settings;
+    private FirstSetupWindow? _setup;
+    private ModuleSettingsWindow? _module;
 
     public App(SingleInstance instance, string[] args)
     {
@@ -98,6 +100,9 @@ public partial class App : Application
         _instance.Listen(() => _ui.TryEnqueue(() => _launcher.ShowLauncher()));
 
         bool background = _args.Contains("--background", StringComparer.OrdinalIgnoreCase);
+        // A new installation (never used here) starts with the first setup; "--setup" opens it again.
+        bool firstSetup = _args.Contains("--setup", StringComparer.OrdinalIgnoreCase)
+            || (_services.Settings.StartedWithoutFile && _services.Updates.IsInstalled);
         _launcher.Prewarm(done: () =>
         {
             if (!registration.Success)
@@ -105,7 +110,7 @@ public partial class App : Application
                 string hotkey = _services.Settings.Current.Hotkey;
                 _host.ShowBalloon("Atalho indisponível",
                     $"{hotkey} já está em uso por outro aplicativo. Escolha outro nas configurações.");
-                OpenSettings();
+                if (!firstSetup) OpenSettings();
             }
             else if (_args.Contains("--settings", StringComparer.OrdinalIgnoreCase))
             {
@@ -119,11 +124,39 @@ public partial class App : Application
             {
                 OpenActions();
             }
-            else if (!background || _args.Contains("--show", StringComparer.OrdinalIgnoreCase))
+            else if (!firstSetup && (!background || _args.Contains("--show", StringComparer.OrdinalIgnoreCase)))
             {
                 _launcher.ShowLauncher(ArgValue("--query"));
             }
+            if (firstSetup) OpenFirstSetup();
         });
+    }
+
+    private void OpenFirstSetup()
+    {
+        // Written now, so the next start is not taken for a new one even if nothing is chosen.
+        _services!.ApplySettings(_ => { });
+        if (_setup is null)
+        {
+            _setup = new FirstSetupWindow(_services) { ModuleChanged = ShowModuleSettings };
+            _setup.Closed += (_, _) => _setup = null;
+        }
+        DialogWindows.Show(_setup);
+    }
+
+    // A new window each time: a page shows the settings as they were when it was built.
+    private void ShowModuleSettings(string page, bool on)
+    {
+        if (!on)
+        {
+            if (_module?.Page == page) _module.Close();
+            return;
+        }
+        _module?.Close();
+        var window = new ModuleSettingsWindow(_services!, page);
+        window.Closed += (_, _) => { if (_module == window) _module = null; };
+        _module = window;
+        DialogWindows.Show(window);
     }
 
     /// <summary>"--update-now": checks the update source and, if there is a newer version, installs it and restarts (for scripts and tests).</summary>
@@ -254,6 +287,8 @@ public partial class App : Application
     {
         _launcher?.HideLauncher();
         _settings?.Minimize();
+        DialogWindows.Minimize(_module);
+        DialogWindows.Minimize(_setup);
         // Give Windows a moment to repaint the screen without the launcher before it is read.
         var timer = _ui.CreateTimer();
         timer.Interval = TimeSpan.FromMilliseconds(250);
@@ -268,6 +303,8 @@ public partial class App : Application
         _launcher?.AllowClose();
         _services?.StartHost?.Close();
         _settings?.CloseNow();
+        _module?.Close();
+        _setup?.Close();
         _launcher?.Close();
         _host?.Dispose();
         _services?.Dispose();

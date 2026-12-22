@@ -87,6 +87,13 @@
                         OnContent="Ativado"
                         OffContent="Desativado"
                         Toggled="OnAutostartToggled" />
+                    <ToggleSwitch
+                        x:Name="DesktopShortcutSwitch"
+                        Header="Atalho na área de trabalho"
+                        OnContent="Ativado"
+                        OffContent="Desativado"
+                        Toggled="OnDesktopShortcutToggled" />
+                    <TextBlock x:Name="DesktopShortcutNote" FontSize="12" Opacity="0.75" TextWrapping="Wrap" Visibility="Collapsed" />
                     <NumberBox
                         x:Name="MaxResultsBox"
                         Header="Resultados exibidos"
@@ -1025,26 +1032,28 @@
                 BorderThickness="1">
                 <StackPanel Spacing="12">
                     <TextBlock x:Name="VersionText" />
-                    <TextBox
-                        x:Name="UpdateSourceBox"
-                        Header="De onde vêm as atualizações (repositório do GitHub, pasta ou endereço web com os arquivos de release)"
-                        PlaceholderText="por exemplo https://github.com/rafaelbruske/Apparatus, D:\releases ou https://exemplo.com/apparatus"
-                        LostFocus="OnUpdateSourceLostFocus" />
+                    <ToggleSwitch
+                        x:Name="UpdateAutoSwitch"
+                        Header="Atualizações automáticas"
+                        OnContent="Ativado"
+                        OffContent="Desativado"
+                        Toggled="OnUpdateAutoToggled" />
+                    <ComboBox x:Name="UpdateFrequencyBox" Header="Verificar" MinWidth="180" SelectionChanged="OnUpdateFrequencyChanged">
+                        <ComboBoxItem Content="Diariamente" Tag="daily" />
+                        <ComboBoxItem Content="Semanalmente" Tag="weekly" />
+                        <ComboBoxItem Content="Mensalmente" Tag="monthly" />
+                    </ComboBox>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button
-                            x:Name="UseGithubButton"
-                            Content="Usar o GitHub"
-                            Click="OnUseGithub"
-                            ToolTipService.ToolTip="Preenche o campo com o repositório oficial do Apparatus no GitHub e liga a verificação diária" />
-                        <Button Content="Verificar agora" Click="OnCheckUpdates" />
+                        <Button x:Name="CheckUpdatesButton" Content="Verificar agora" Click="OnCheckUpdates" />
                         <Button x:Name="InstallUpdateButton" Content="Instalar e reiniciar" Click="OnInstallUpdate" Visibility="Collapsed" />
                     </StackPanel>
                     <TextBlock x:Name="UpdateStatusText" FontSize="12" Opacity="0.75" TextWrapping="Wrap" />
+                    <ProgressBar x:Name="UpdateProgressBar" Maximum="100" Visibility="Collapsed" />
                     <TextBlock
-                        Text="Sem uma fonte, nada é baixado. Quando há uma versão nova, o Apparatus avisa e você decide quando instalar; suas configurações e dados não são tocados."
+                        Text="Quando há uma versão nova, o Apparatus avisa e você decide quando instalar; suas configurações e dados não são tocados."
                         FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
                     <TextBlock
-                        Text="Com o GitHub, o Apparatus pergunta a api.github.com qual é a release mais recente, uma vez por dia e quando você pede, e compara com a versão instalada no seu PC. O GitHub recebe só o pedido comum (seu endereço IP e o nome da biblioteca de atualização); a versão instalada não vai junto."
+                        Text="As atualizações vêm das releases do projeto no GitHub. O Apparatus pergunta a api.github.com qual é a mais recente, só quando você pede ou com as atualizações automáticas ligadas, e compara com a versão instalada no seu PC. O GitHub recebe só o pedido comum (seu endereço IP e o nome da biblioteca de atualização); a versão instalada não vai junto."
                         FontSize="12" Opacity="0.65" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>

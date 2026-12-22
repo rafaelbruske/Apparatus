@@ -94,8 +94,31 @@ public sealed class AppSettings
     /// <summary>A folder kept in sync by OneDrive, Dropbox or similar. When set, a backup file is written there after changes. Empty means off.</summary>
     public string SyncFolder { get; set; } = "";
 
-    /// <summary>Where updates come from: a folder or a web address that holds the releases made by the packer. Empty means no automatic updates.</summary>
-    public string UpdateSource { get; set; } = "";
+    /// <summary>
+    /// Look for newer releases on its own. Off by default: the program only talks to GitHub by itself after the user turns it on
+    /// ("Verificar agora" works either way, since the user is the one asking).
+    /// </summary>
+    public bool CheckUpdates { get; set; }
+
+    /// <summary>How often, when <see cref="CheckUpdates"/> is on: one of the <see cref="UpdateSchedule"/> values.</summary>
+    public string UpdateCheckFrequency { get; set; } = UpdateSchedule.Daily;
+
+    /// <summary>
+    /// Where updates came from before the repository became fixed (up to 0.9.36). Only read, by <see cref="UpgradeUpdateSource"/>,
+    /// and never written again.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? UpdateSource { get; set; }
+
+    /// <summary>
+    /// Whoever had a GitHub repository chosen as the source had the daily check on, and keeps it. A folder or another web address
+    /// does not count: that was not a consent to ask GitHub.
+    /// </summary>
+    public void UpgradeUpdateSource()
+    {
+        if (UpdateSources.IsGithubRepository(UpdateSource)) CheckUpdates = true;
+        UpdateSource = null;
+    }
 
     // ---- AI assistant. Never holds a secret: API keys live in assistant.keys (DPAPI), outside settings.json, backups and the sync folder.
 
@@ -233,10 +256,17 @@ public sealed class SettingsStore
     public SettingsStore(string path)
     {
         _path = path;
+        StartedWithoutFile = !File.Exists(path);
         _current = Load();
     }
 
     public event EventHandler<AppSettings>? Changed;
+
+    /// <summary>
+    /// True when there was no settings file at start-up: the program was never used on this computer (by this user). An update
+    /// or a reinstall finds the file and is not a new start.
+    /// </summary>
+    public bool StartedWithoutFile { get; }
 
     /// <summary>A snapshot; mutate a <see cref="AppSettings.Clone"/> and pass it to <see cref="Update"/>.</summary>
     public AppSettings Current
@@ -261,7 +291,9 @@ public sealed class SettingsStore
             if (File.Exists(_path))
             {
                 using var stream = File.OpenRead(_path);
-                return JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions) ?? new AppSettings();
+                var loaded = JsonSerializer.Deserialize<AppSettings>(stream, JsonOptions) ?? new AppSettings();
+                loaded.UpgradeUpdateSource();
+                return loaded;
             }
         }
         catch (Exception ex)

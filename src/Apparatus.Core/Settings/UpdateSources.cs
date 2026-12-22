@@ -1,13 +1,15 @@
 namespace Apparatus.Core.Settings;
 
 /// <summary>
-/// The places the app can look for updates. A GitHub repository address is asked through the GitHub API ("which is the newest
-/// release?"), so the app compares the versions itself and sends nothing about the installed one. Any other address is a plain web
-/// address that holds the release files, and a folder works too.
+/// Where the app looks for updates: one GitHub repository, fixed in the code. It is asked through the GitHub API ("which is the
+/// newest release?"), so the app compares the versions itself and sends nothing about the installed one.
 /// </summary>
 public static class UpdateSources
 {
-    /// <summary>The repository the official releases are published to (see docs/LANCAMENTO.md).</summary>
+    /// <summary>
+    /// The repository the official releases are published to (see docs/LANCAMENTO.md). A fork that publishes its own releases
+    /// changes this line to its own address, otherwise its users are offered the official program as an "update".
+    /// </summary>
     public const string OfficialGithubRepository = "https://github.com/rafaelbruske/Apparatus";
 
     /// <summary>
