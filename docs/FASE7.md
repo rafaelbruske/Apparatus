@@ -54,7 +54,7 @@ Apparatus basta para o do Windows voltar.
   Ao desinstalar, a entrada de "iniciar com o Windows" é removida.
 - **Tamanho**: 237 MB → 177 MB (instalado) trocando o pacote guarda-chuva do Windows App SDK pelos componentes usados
   (as partes de IA, ML, Search e Widgets traziam ONNX Runtime e DirectML sem uso). O instalador comprime para ~80 MB.
-- **Atualizações**: Configurações → Atualizações, ou `--update-now` na linha de comando. A fonte é uma pasta ou um endereço web
+- **Atualizações** (como era nesta fase; desde a 0.9.37 a origem é o repositório do projeto, veja `LANCAMENTO.md`): Configurações → Atualizações, ou `--update-now` na linha de comando. A fonte é uma pasta ou um endereço web
   com os arquivos da release; nada é baixado sem fonte, e nada é instalado sem você mandar.
 - **Verificado**: uma cópia portátil da 0.7.0 atualizou-se sozinha para a 0.7.1 a partir de uma pasta (achou, baixou o delta,
   reiniciou e passou a rodar a 0.7.1). E o instalador de verdade (0.7.2), neste computador: instalou em 2 s em

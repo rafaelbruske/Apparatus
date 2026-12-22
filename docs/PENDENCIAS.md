@@ -1,7 +1,7 @@
 # O que ainda falta
 
 Estado: Fases 0 a 7 concluídas (veja `PLANO.md`). Esta lista reúne o que ficou de fora, com o motivo, o que é preciso para fazer e, quando
-for o caso, a decisão que cabe ao dono do projeto. Atualizada em 14/12/2026.
+for o caso, a decisão que cabe ao dono do projeto. Atualizada em 22/12/2026.
 
 ## 1. Decisões que dependem de você
 
@@ -274,11 +274,15 @@ Pendências do módulo (atualizado em 25/11/2026):
   listas de licenças num pull request de NuGet continua manual, de propósito. Como lidar com cada pull request: `docs/VERIFICACAO-PR.md`.
   **Verificado:** o YAML lê sem erro (PyYAML) e o teste passa, e falha com uma versão diferente. **Não verificado:** o arquivo contra o esquema do GitHub e o
   Dependabot em ação, o que só acontece depois do merge na `master` (conferir em Insights → Dependency graph → Dependabot).
-- **Atualização pelo GitHub (25/11/2026):** o botão "Usar o GitHub" (Configurações → Atualizações e dados) preenche a fonte com o repositório oficial; o app usa o
-  `GithubSource` do Velopack, que pergunta à API qual é a release mais recente e compara localmente, sem enviar a versão instalada. Continua desligado até o
-  usuário clicar. **Verificado:** os testes (`UpdateSourcesTests`), a tela (o botão preenche o campo e grava a configuração, num perfil isolado) e o pedido
-  real da biblioteca, medido num servidor de gravação. **Verificado depois (08/12/2026, pelo dono):** o app instalado na 0.9.28 se atualizou pelo GitHub para a
-  0.9.29. **Não verificado:** o tema claro e DPI alto. Detalhes em `docs/LANCAMENTO.md`.
+- **Atualização pelo GitHub (25/11/2026):** o app usa o `GithubSource` do Velopack, que pergunta à API qual é a release mais recente e compara
+  localmente, sem enviar a versão instalada. **Verificado:** o pedido real da biblioteca, medido num servidor de gravação, e (08/12/2026, pelo dono) o app
+  instalado na 0.9.28 se atualizando para a 0.9.29. Detalhes em `docs/LANCAMENTO.md`.
+- **Repositório fixo, barra de download e primeira configuração (22/12/2026, 0.9.37):** o campo "De onde vêm as atualizações" e o botão "Usar o GitHub"
+  saíram; entraram "Atualizações automáticas" com a frequência, a barra de progresso, o "Atalho na área de trabalho" (o instalador deixou de criá-lo) e a
+  janela "Primeira configuração" (só quando não há `settings.json` e o app está instalado, ou com `--setup`). **Verificado:** os testes
+  (`UpdateSettingsTests`, `UpdateScheduleTests`, `DesktopShortcutTests`), a compilação, a janela de primeira configuração e a página do Notch aberta por ela
+  (perfil isolado), e (pelo dono) o 0.9.37-teste.1 instalado do zero. **Não verificado:** o que o Velopack faz com o atalho da área de trabalho numa atualização e
+  a barra num download de verdade (só aparece quando houver release mais nova que a instalada). Na versão portátil não há atalho do menu Iniciar para copiar, então marcar o atalho mostra um erro.
 - Tamanho: 177 MB instalado, 80 MB o instalador. `Microsoft.Windows.SDK.NET.dll` (24 MB) é o maior arquivo e não é reduzível sem
   cortes arriscados do WinUI.
 
@@ -601,7 +605,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1542 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1561 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

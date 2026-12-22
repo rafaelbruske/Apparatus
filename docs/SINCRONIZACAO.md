@@ -36,7 +36,7 @@ O mesmo gatilho pode ter um texto em cada computador, se cada snippet for só da
 **Copiar ajustes:** "Copiar ajustes de outro computador…" → escolha o computador, marque os grupos (captura de tela, menu Iniciar,
 expansão de snippets, pesquisa, área de transferência, assistente), veja o que muda e copie. É uma cópia única, com cópia de
 segurança antes; atalhos e o ligar da captura passam pela mesma rotina da tela. Não são copiados: pastas (indexadas, de capturas,
-de sincronização), atalho do launcher, iniciar com o Windows, origem das atualizações, histórico da área de transferência ligado,
+de sincronização), atalho do launcher, iniciar com o Windows, verificação automática de atualizações, histórico da área de transferência ligado,
 menu Iniciar ligado, extensões ligadas e o assistente ligado (e o endereço dele). Cada computador pode deixar de oferecer os seus
 ("Oferecer os ajustes e o menu Iniciar deste computador aos outros").
 

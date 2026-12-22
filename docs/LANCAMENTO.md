@@ -96,13 +96,21 @@ Duas execuções não rodam ao mesmo tempo (`concurrency`): a segunda espera a p
 - **Não verificado:** instalar pelo `Setup.exe` gerado no GitHub (o dono recebeu a versão pela atualização do app) e ver, no GitHub, o botão recusar uma
   execução.
 
-## Atualização automática pelo GitHub (25/11/2026)
+## Atualização pelo GitHub (25/11/2026; repositório fixo desde a 0.9.37)
 
-Em Configurações → Atualizações e dados, o botão **Usar o GitHub** preenche o campo "De onde vêm as atualizações" com
-`https://github.com/rafaelbruske/Apparatus` e liga a verificação diária (sem reiniciar). É **opt-in**: a fonte vem vazia e nada é consultado até o usuário
-clicar (ou digitar um endereço). Quem digita o endereço de um repositório (`https://github.com/dono/repo`, também de um fork) tem o mesmo comportamento;
-pasta e endereço web comuns continuam como antes.
+O app procura atualizações em um único lugar, escrito no código: `UpdateSources.OfficialGithubRepository`
+(`https://github.com/rafaelbruske/Apparatus`). Não há mais campo de origem na tela. Em Configurações → Atualizações e dados há a chave
+**Atualizações automáticas** (desligada por padrão: o app só consulta o GitHub sozinho se o usuário ligar), a frequência (diária, semanal ou mensal) e o
+botão **Verificar agora**. A data da última verificação fica em `last-update-check.txt`, na pasta de dados; com a chave ligada o app olha de hora em hora
+se o período passou.
+Quem tinha um repositório do GitHub configurado numa versão anterior fica com a chave ligada; pasta e endereço web deixaram de ser aceitos.
 
+- **Atalho na área de trabalho:** o `release.ps1` empacota com `--shortcuts StartMenuRoot`. O atalho da área de trabalho é pedido no app (primeira
+  configuração ou Configurações → Geral) e é uma cópia do atalho do menu Iniciar. Pelo código do Velopack (ramo `develop`, lido em 22/12/2026), a
+  atualização não apaga o atalho de quem já tinha, mantém os atalhos que apontam para a instalação e a desinstalação os remove. **Não verificado** numa
+  atualização real.
+- **Fork:** quem publica as próprias releases troca a constante pelo endereço do fork, antes de gerar o instalador.
+- **Testar uma versão local:** instalar pelo `Setup.exe` gerado; não há mais como apontar o app para uma pasta.
 - **Por que o `GithubSource` e não o endereço de download da release:** com um endereço web comum o Velopack acrescenta ao pedido informações da máquina
   (medi `?arch=x64&os=win&rid=win-x64`) e, segundo o código da biblioteca, pode acrescentar a versão instalada e um identificador anônimo da instalação.
   O `GithubSource` faz o contrário: pergunta à API qual é a release mais recente e **compara no próprio app**.

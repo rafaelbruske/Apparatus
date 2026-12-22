@@ -7,28 +7,25 @@ using Velopack.Sources;
 namespace Apparatus.App;
 
 /// <summary>
-/// Updates from a folder or web address that holds the releases written by the packer (Velopack). Nothing is downloaded unless
-/// an update source is set, and nothing is installed without the user choosing to: a check only reports what is available.
-/// A program that was not installed by the installer (run from a build folder) cannot update itself and says so.
+/// Updates from the releases of the project's GitHub repository (<see cref="UpdateSources"/>), with Velopack. GitHub is only asked
+/// when the user clicks or has turned the automatic check on, and nothing is installed without the user choosing to: a check only
+/// reports what is available. A program that was not installed by the installer (run from a build folder) cannot update itself and says so.
 /// </summary>
 public sealed class UpdateService
 {
-    private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(24);
+    private static readonly TimeSpan LookEvery = TimeSpan.FromHours(1);
+    private static string StampPath => Path.Combine(AppPaths.DataDirectory, "last-update-check.txt");
 
     private readonly AppServices _services;
     private UpdateManager? _manager;
-    private string _managerSource = "";
     private Timer? _timer;
     private UpdateInfo? _pending;
 
     public UpdateService(AppServices services) => _services = services;
 
-    public string Source => _services.Settings.Current.UpdateSource.Trim();
-
     /// <summary>
     /// The version the installer put on this computer, or null when running from a build folder. Asked to Velopack's locator (set up by
-    /// <c>VelopackApp</c> in <see cref="Program"/>) and not to the update manager: that one needs an update source, and an installed
-    /// program with no source chosen (the default) is still installed.
+    /// <c>VelopackApp</c> in <see cref="Program"/>), so no update manager has to be created just to know it.
     /// </summary>
     public string? InstalledVersion =>
         VelopackLocator.IsCurrentSet ? VelopackLocator.Current.CurrentlyInstalledVersion?.ToString() : null;
@@ -40,47 +37,47 @@ public sealed class UpdateService
 
     public string Status { get; private set; } = "";
 
+    /// <summary>How much of the update has been downloaded, 0 to 100; null when nothing is being downloaded.</summary>
+    public int? DownloadPercent { get; private set; }
+
     public event Action? StatusChanged;
 
-    /// <summary>Starts the daily check. Called at startup and again when a source is chosen, so it takes effect without a restart.</summary>
+    /// <summary>Starts or stops the automatic check to match the setting. Called at startup and when the switch changes.</summary>
     public void Start()
     {
-        if (_timer is not null || Source.Length == 0 || !IsInstalled) return;
-        _timer = new Timer(async _ => await CheckAsync(notify: true).ConfigureAwait(false), null, TimeSpan.FromMinutes(2), CheckEvery);
+        if (!_services.Settings.Current.CheckUpdates || !IsInstalled)
+        {
+            _timer?.Dispose();
+            _timer = null;
+            return;
+        }
+        _timer ??= new Timer(async _ => await CheckIfDueAsync().ConfigureAwait(false), null, TimeSpan.FromMinutes(2), LookEvery);
     }
 
-    private UpdateManager? Manager()
+    // Looks often and checks seldom: the period can be a month, far longer than the program stays running.
+    private async Task CheckIfDueAsync()
     {
-        string source = Source;
-        if (source.Length == 0) return null;
-        if (_manager is not null && _managerSource == source) return _manager;
-        try
-        {
-            // A GitHub repository is asked through its API for the newest release; the comparison with the installed version happens
-            // here, so the request does not carry the installed version (a plain web address would add it to the query string).
-            _manager = UpdateSources.IsGithubRepository(source)
-                ? new UpdateManager(new GithubSource(source, null, false))
-                : new UpdateManager(source);
-            _managerSource = source;
-            return _manager;
-        }
-        catch (Exception ex)
-        {
-            AppLog.Warn($"Update source '{source}' is not usable: {ex.Message}");
-            return null;
-        }
+        var settings = _services.Settings.Current;
+        if (!settings.CheckUpdates || !UpdateSchedule.IsDue(UpdateSchedule.ReadLast(StampPath), DateTime.UtcNow, settings.UpdateCheckFrequency)) return;
+        await CheckAsync(notify: true).ConfigureAwait(false);
     }
+
+    // The repository is asked through the GitHub API for the newest release; the comparison with the installed version happens
+    // here, so the request does not carry the installed version.
+    private UpdateManager Manager() =>
+        _manager ??= new UpdateManager(new GithubSource(UpdateSources.OfficialGithubRepository, null, false));
 
     /// <summary>Looks for a newer version. Returns its number, or null when there is none (or it could not be checked: see <see cref="Status"/>).</summary>
     public async Task<string?> CheckAsync(bool notify = false)
     {
-        var manager = Manager();
-        if (manager is null) return Fail("Escolha de onde vêm as atualizações.");
-        if (!manager.IsInstalled) return Fail("Este Apparatus não foi instalado pelo instalador (está rodando de uma pasta de build), então não se atualiza sozinho.");
+        if (DownloadPercent is not null) return null;   // one is already on its way; its progress stays on screen
+        if (!IsInstalled) return Fail("Este Apparatus não foi instalado pelo instalador (está rodando de uma pasta de build), então não se atualiza sozinho.");
 
         try
         {
+            var manager = Manager();
             _pending = await manager.CheckForUpdatesAsync().ConfigureAwait(false);
+            UpdateSchedule.WriteLast(StampPath, DateTime.UtcNow);   // only a check that got an answer counts
             if (_pending is null)
             {
                 SetStatus($"Você está na versão mais recente ({manager.CurrentVersion}).");
@@ -104,19 +101,25 @@ public sealed class UpdateService
     /// <summary>Downloads the update found by the last check and restarts into it. Settings and data stay where they are.</summary>
     public async Task<bool> InstallAndRestartAsync()
     {
-        var manager = Manager();
-        if (manager is null || _pending is null) return false;
+        if (_pending is not { } pending || DownloadPercent is not null) return false;
         try
         {
+            var manager = Manager();
+            DownloadPercent = 0;
             SetStatus("Baixando a atualização…");
-            await manager.DownloadUpdatesAsync(_pending, percent => SetStatus($"Baixando a atualização… {percent}%")).ConfigureAwait(false);
+            await manager.DownloadUpdatesAsync(pending, percent =>
+            {
+                DownloadPercent = percent;
+                SetStatus($"Baixando a atualização… {percent}%", log: false);
+            }).ConfigureAwait(false);
             SetStatus("Reiniciando para concluir…");
-            manager.ApplyUpdatesAndRestart(_pending);
+            manager.ApplyUpdatesAndRestart(pending);
             return true;
         }
         catch (Exception ex)
         {
             AppLog.Error("Installing the update failed", ex);
+            DownloadPercent = null;
             Fail($"A atualização falhou: {ex.Message}");
             return false;
         }
@@ -128,10 +131,10 @@ public sealed class UpdateService
         return null;
     }
 
-    private void SetStatus(string text)
+    private void SetStatus(string text, bool log = true)
     {
         Status = text;
-        AppLog.Info("Update: " + text);
+        if (log) AppLog.Info("Update: " + text);
         StatusChanged?.Invoke();
     }
 }

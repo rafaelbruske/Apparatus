@@ -295,7 +295,7 @@ public sealed class SyncEngineTests : IDisposable
     {
         string[] stays =
         {
-            "Hotkey", "RunAtStartup", "IndexRoots", "SyncFolder", "UpdateSource", "ClipboardHistory", "StartMenuEnabled",
+            "Hotkey", "RunAtStartup", "IndexRoots", "SyncFolder", "UpdateSource", "CheckUpdates", "UpdateCheckFrequency", "ClipboardHistory", "StartMenuEnabled",
             "EnabledExtensions", "GlobalExtensions", "ExtensionSampleInstalled", "AssistantEnabled", "AssistantBaseUrl", "CaptureSaveFolder",
             "NotchTemperatures",   // goes with a service installed on this computer
         };

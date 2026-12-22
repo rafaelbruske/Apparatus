@@ -82,6 +82,8 @@ $vpkArgs = @(
     "--mainExe", "Apparatus.exe",
     "--packTitle", "Apparatus",
     "--icon", (Join-Path $root "src\Apparatus.App\Assets\apparatus.ico"),
+    # Only the Start menu: the desktop shortcut is the user's choice, made in the app (first setup and settings).
+    "--shortcuts", "StartMenuRoot",
     "--outputDir", (Join-Path $root $Output)
 )
 if ($SignParams) { $vpkArgs += @("--signParams", $SignParams) }

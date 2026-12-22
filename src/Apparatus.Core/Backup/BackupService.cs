@@ -212,7 +212,9 @@ public sealed class BackupService
         copy.RunAtStartup = false;
         copy.IndexRoots = null;
         copy.SyncFolder = "";
-        copy.UpdateSource = "";
+        copy.CheckUpdates = false;
+        copy.UpdateCheckFrequency = UpdateSchedule.Daily;
+        copy.UpdateSource = null;
         copy.EnabledExtensions = new();
         copy.GlobalExtensions = new();
         copy.AssistantEnabled = false;   // the key does not travel, so neither does the switch
@@ -231,7 +233,9 @@ public sealed class BackupService
         imported.RunAtStartup = current.RunAtStartup;
         imported.IndexRoots = current.IndexRoots;
         imported.SyncFolder = current.SyncFolder;
-        imported.UpdateSource = current.UpdateSource;
+        imported.CheckUpdates = current.CheckUpdates;
+        imported.UpdateCheckFrequency = current.UpdateCheckFrequency;
+        imported.UpdateSource = null;   // a backup from before the repository became fixed still carries it
         imported.ClipboardHistory = current.ClipboardHistory;
         imported.StartMenuEnabled = current.StartMenuEnabled;
         imported.EnabledExtensions = current.EnabledExtensions;
