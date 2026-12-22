@@ -319,6 +319,12 @@ Pendências do módulo (atualizado em 25/11/2026):
   em notificações. Agora abre Configurações → Atualizações e dados. **Verificado:** num perfil isolado, enviando ao app a mensagem que o Windows
   manda no clique. **Não verificado:** o clique de verdade na notificação, o clique pela central de notificações e a versão instalada.
   Os outros avisos (sincronização, atalho em uso, captura salva) continuam sem ação ao clicar.
+- **Notch, puxador (22/12/2026):** o dono confirmou o funcionamento no 0.9.36-teste.4; **não verificado** caso a caso: as quatro bordas, escala acima
+  de 100 % e segundo monitor. Os tempos (120 ms para abrir, 600 ms para sumir) e o tamanho são fixos; ajustar se o dono achar ruim.
+- **Notch, posição e área de trabalho (18/12/2026), o que não foi visto na tela:** a posição "parte inferior" (a barra de tarefas do PC de teste está
+  lá; só testes de unidade); mover a barra de tarefas com o notch ligado; a redução em tela baixa (150 %); em pé, as escolhas de cidade, aplicativo, disco
+  e ação, as páginas e a lateral direita no lápis; o segundo monitor (o dono confirmou em 22/12 só a abertura nele com tela inteira no outro); jogo em tela cheia com o painel fixo. A barra de tarefas com "ocultar
+  automaticamente" conta como estando na borda dela.
 - **Notch (primeira parte feita em 15/12/2026; detalhes, o que foi visto na tela e o que não foi em `docs/NOTCH.md`).** **Edição pelo lápis:** protótipo feito em 16/12/2026
   (arrastar, mudar de página pelas bordas, tamanho, remover, adicionar, concluir e cancelar). No mesmo dia saíram as falhas anotadas nele: trocar a
   ação de um cartão, reordenar e apagar páginas pelo painel, cancelar ao desligar o notch, a lista das configurações acompanhar o painel (e a
@@ -595,7 +601,7 @@ Pendências do módulo (atualizado em 25/11/2026):
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1486 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1542 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

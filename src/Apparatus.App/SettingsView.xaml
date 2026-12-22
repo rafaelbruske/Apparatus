@@ -758,7 +758,7 @@
 
             <StackPanel x:Name="Page_notch" Spacing="8">
             <!-- notch -->
-            <TextBlock Text="Notch: o painel que desce do topo da tela" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
+            <TextBlock Text="Notch: o painel que sai de uma borda da tela" Style="{StaticResource BodyStrongTextBlockStyle}" Margin="0,16,0,0" />
             <Border
                 Padding="16"
                 CornerRadius="8"
@@ -768,19 +768,19 @@
                 <StackPanel Spacing="14">
                     <ToggleSwitch
                         x:Name="NotchSwitch"
-                        Header="Mostrar o notch quando o mouse parar no topo da tela"
+                        Header="Mostrar o notch quando o mouse parar na borda da tela"
                         OnContent="Ativado"
                         OffContent="Desativado"
                         Toggled="OnNotchToggled" />
                     <TextBlock
-                        Text="Leve o ponteiro até a borda de cima, no meio da tela, e deixe-o parado por um instante: o painel desce com atalhos e informações. Ele recolhe quando o ponteiro se afasta. Não aparece com o botão do mouse apertado (por exemplo, ao arrastar uma janela) nem enquanto um jogo, um vídeo ou uma apresentação ocupa a tela toda."
+                        Text="Leve o ponteiro até a borda escolhida, no meio dela, e deixe-o parado por um instante: o painel aparece com atalhos e informações. Ele recolhe quando o ponteiro se afasta. Não aparece com o botão do mouse apertado (por exemplo, ao arrastar uma janela) nem enquanto um jogo, um vídeo ou uma apresentação ocupa a tela toda."
                         FontSize="12"
                         Opacity="0.65"
                         TextWrapping="Wrap" />
                     <StackPanel Orientation="Horizontal" Spacing="16">
                         <NumberBox
                             x:Name="NotchDelayBox"
-                            Header="Tempo parado para abrir (ms)"
+                            Header="Tempo parado na borda (ms)"
                             Minimum="150"
                             Maximum="3000"
                             SmallChange="50"
@@ -790,19 +790,52 @@
                             ValueChanged="OnNotchNumberChanged" />
                         <NumberBox
                             x:Name="NotchZoneBox"
-                            Header="Largura da faixa no topo (px)"
+                            Header="Comprimento da faixa na borda (px)"
                             Minimum="120"
                             Maximum="1200"
                             SmallChange="20"
                             LargeChange="100"
                             SpinButtonPlacementMode="Inline"
-                            Width="200"
+                            Width="250"
                             ValueChanged="OnNotchNumberChanged" />
                         <ComboBox x:Name="NotchScreensBox" Header="Telas" MinWidth="170" SelectionChanged="OnNotchScreensChanged">
                             <ComboBoxItem Content="Todas as telas" Tag="all" />
                             <ComboBoxItem Content="Só a tela principal" Tag="primary" />
                         </ComboBox>
                     </StackPanel>
+                    <ToggleSwitch
+                        x:Name="NotchHandleSwitch"
+                        Header="Mostrar um puxador antes de abrir"
+                        OnContent="Ativado"
+                        OffContent="Desativado"
+                        Toggled="OnNotchHandleToggled" />
+                    <TextBlock
+                        Text="Para não abrir sem querer: o mouse parado na borda só faz aparecer um puxador pequeno no meio dela, e o painel abre quando o ponteiro passa sobre ele. Os cliques atravessam o puxador, e ele some quando o ponteiro se afasta."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <ComboBox x:Name="NotchPositionBox" Header="Posição na tela" MinWidth="280" SelectionChanged="OnNotchPositionChanged">
+                        <ComboBoxItem Content="Topo" Tag="top" />
+                        <ComboBoxItem Content="Esquerda" Tag="left" />
+                        <ComboBoxItem Content="Direita" Tag="right" />
+                        <ComboBoxItem Content="Parte inferior" Tag="bottom" />
+                    </ComboBox>
+                    <TextBlock
+                        x:Name="NotchPositionNote"
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
+                    <ToggleSwitch
+                        x:Name="NotchPinSwitch"
+                        Header="Manter visível quando a área de trabalho estiver à mostra"
+                        OnContent="Ativado"
+                        OffContent="Desativado"
+                        Toggled="OnNotchPinToggled" />
+                    <TextBlock
+                        Text="Enquanto nenhuma janela cobrir o lugar dele na tela principal, o notch fica fixo. Uma janela ali o recolhe, e ele volta a abrir com o mouse na borda, como de costume."
+                        FontSize="12"
+                        Opacity="0.65"
+                        TextWrapping="Wrap" />
                     <Button Content="Mostrar por alguns segundos" Click="OnNotchPreview" />
                     <TextBlock
                         Text="Os cartões e as páginas se montam no próprio notch: abra o painel e clique no lápis. Passa-se de página com a roda do mouse ou clicando nos pontos da lateral."

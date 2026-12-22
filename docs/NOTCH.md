@@ -1,6 +1,6 @@
 # Notch
 
-Painel que desce do centro da borda de cima da tela quando o mouse para ali, com cartões de atalhos e informações. Fica em
+Painel que sai de uma borda da tela (de cima, por padrão) quando o mouse para no meio dela, com cartões de atalhos e informações. Fica em
 **Configurações → Notch** e é opt-in (vem desligado). Primeira versão feita em 15/12/2026, a pedido do dono; o que ficou para depois está em
 `docs/PENDENCIAS.md`.
 
@@ -9,8 +9,8 @@ Painel que desce do centro da borda de cima da tela quando o mouse para ali, com
 1. Com o notch ligado, leve o ponteiro até a borda de cima, perto do meio da tela, e deixe-o parado por cerca de meio segundo (ajustável de 150 ms
    a 3 s). O painel desce deslizando, escuro, com os cantos de baixo arredondados.
 2. O painel recolhe sozinho quando o ponteiro se afasta (uma folga de 12 px em volta e 350 ms de espera, para um escorregão não fechar).
-3. **Não abre** com o botão do mouse apertado (arrastar uma janela, clicar numa aba do navegador no topo), nem enquanto um jogo, um vídeo em
-   tela cheia ou uma apresentação ocupa a tela. Um clique na faixa do topo faz o notch esperar o ponteiro sair da faixa antes de abrir de novo.
+3. **Não abre** com o botão do mouse apertado (arrastar uma janela, clicar numa aba do navegador no topo), nem numa tela ocupada por um jogo ou vídeo em
+   tela cheia (as outras continuam com o notch; o modo de apresentação vale para todas). Um clique na faixa do topo faz o notch esperar o ponteiro sair da faixa antes de abrir de novo.
 4. Clicar num cartão **não tira o foco** do programa em uso: o painel nunca é ativado.
 5. O painel tem **páginas**, indicadas por **pontinhos empilhados na lateral esquerda**; a roda do mouse (para baixo avança) ou o clique nos
    pontinhos troca de página, com a página nova subindo de baixo (e descendo de cima ao voltar). No canto de baixo à esquerda fica o **lápis** e no
@@ -120,11 +120,40 @@ Depois de um arraste a lista das configurações mostra os cartões na ordem em 
 
 ### Configurações → Notch
 
-Liga/desliga; tempo parado para abrir; largura da faixa no topo; telas (todas ou só a principal); **"Mostrar por alguns segundos"** (para ver
+Liga/desliga; tempo parado para abrir; largura da faixa no topo; telas (todas ou só a principal); o puxador (abaixo); **"Mostrar por alguns segundos"** (para ver
 como ficou, mesmo com o notch desligado); temperaturas; e a cidade do tempo. **Os cartões não se configuram aqui** (18/12/2026, a pedido do dono): a
 lista de páginas e cartões saiu, e tudo se faz no próprio painel, pelo lápis. Com ela saiu também o "Restaurar o padrão".
 O grupo "Notch" também entra na cópia de ajustes entre
 computadores (Backup e sincronização).
+
+## Puxador antes de abrir (22/12/2026, a pedido do dono)
+
+O dono abria o painel sem querer com frequência. Com **Configurações → Notch → Mostrar um puxador antes de abrir** (`NotchShowHandle`, desligado),
+o mouse parado na faixa só faz aparecer um puxador de 120×18 pontos no meio da borda (`NotchHandleShape`, janela `NotchHandleWindow`):
+
+- O painel abre quando o ponteiro **desce até o puxador** e fica nele por 120 ms. As primeiras linhas da borda (6 pontos) não contam, porque o ponteiro
+  que fez o puxador aparecer já está encostado ali.
+- Os **cliques atravessam** o puxador (vão para o programa embaixo, como uma aba do navegador), e um clique perto dele o recolhe até o ponteiro sair da faixa.
+- Ele some 600 ms depois que o ponteiro se afasta, e na hora com jogo ou vídeo em tela cheia naquela tela. Fixo na área de trabalho não usa puxador.
+- Testes de unidade em `NotchHandleTests`; a janela foi criada e desenhada fora da tela. **Confirmado pelo dono** no 0.9.36-teste.4 instalado.
+
+## Posição na tela e área de trabalho (18/12/2026, a pedido do dono)
+
+**Posição** (`NotchPosition`): topo (padrão), esquerda, direita ou parte inferior. A borda que tem a **barra de tarefas** não pode ser escolhida
+(`TaskbarInfo`, a mesma borda em todas as telas); se a barra for movida para onde o notch está, ele usa a primeira livre (topo, parte inferior,
+esquerda, direita) até ela sair de lá. Uma borda encostada em outra tela também não serve naquela tela, porque o ponteiro passa por ela.
+
+**Nas laterais** o painel fica em pé: grade de **2 colunas por 8 linhas** (`NotchGrid.Tall`), 264 por 852 pontos, com a faixa de baixo em duas partes:
+a dica em cima, em até **quatro linhas** (22/12/2026, a pedido do dono: em duas o texto do tempo era cortado; conferido por ele no 0.9.36-teste.3 instalado), e os botões embaixo. Os cartões continuam **em pé** (um 2×1 segue com 2 de largura); os que têm 3 ou 4 de largura usam um tamanho de 2
+(mídia 3×1 e 4×1 viram 2×2; área de transferência 3×1 vira 2×1; notas e tarefas viram 2×2). As laterais têm **arranjo próprio** (`NotchSidePages`):
+até ser editado ali, é o do topo lido da esquerda para a direita e empilhado (`NotchLayout.Reflow`), e acompanha as mudanças do topo; depois do primeiro
+**Concluir** numa lateral, são independentes. Em tela baixa demais para o painel (por exemplo, 1080p a 150 %), ele é reduzido por inteiro para caber.
+
+**Área de trabalho** (`NotchPinOnDesktop`, desligado): enquanto nenhuma janela cobrir o lugar do painel na **tela principal**, ele fica fixo, mesmo com o
+foco em outra tela. Aparece 400 ms depois de o lugar ficar livre e some 100 ms depois de coberto (`NotchPinRule`). Contam as janelas visíveis, não
+minimizadas e não ocultadas pelo sistema, fora o papel de parede, a barra de tarefas, o próprio notch e sobreposições que deixam o clique passar
+(`NotchNative.WindowsOverDesktop`, a cada 150 ms e só com a opção ligada). Jogo ou vídeo em tela cheia na tela principal, ou o modo de apresentação, o escondem. Um cartão que abre um
+programa recolhe o painel, que só volta 2 s depois. Com o painel aberto ali, os cartões continuam atualizando.
 
 ## Temperaturas (opcional, 16/12/2026)
 
@@ -214,6 +243,22 @@ sem administrador, para conferir a leitura.
   os botões no lugar, sobre a capa a 60 %.
 - **Não visto na tela** (feito depois): o desfoque padrão de 20 % sem o outro modo, a lista só de níveis na engrenagem, o álbum depois do artista nos cartões de
   uma linha e o texto sobre capas claras com pouco desfoque.
+
+## Tela cheia com duas telas (18/12/2026, corrigido)
+
+**Relato do dono:** com um programa em tela inteira num monitor, o notch não abria no outro, mesmo com o foco lá. **Causa:** `SHQueryUserNotificationState`
+responde "há algo em tela cheia" sem dizer onde. **Correção:** quando ele responde que sim, o app procura em quais telas (`NotchScreens.StepAside`): a janela
+da frente cobre a tela inteira e não é só uma janela com barra de título maximizada (com a barra de tarefas oculta, essa também cobre tudo). Janelas sempre
+no topo, de ferramenta ou de outra janela não contam como "estar na frente". Se nenhuma tela for encontrada, o notch continua afastado de todas, como antes.
+**Confirmado pelo dono** em 22/12/2026, no 0.9.36-teste.2 instalado: com tela inteira num monitor, o notch abre no segundo.
+
+## Verificação da posição e da área de trabalho (18/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
+
+- Testes de unidade em `NotchDockTests` (borda efetiva, faixa, lugar do painel, grade em pé, arraste nela, regra da área de trabalho).
+- Na tela: painel no topo, à esquerda (264×820, centralizado) e à direita; nas laterais, cartões em pé, lápis, arraste de um cartão para um espaço
+  vazio embaixo e catálogo em três colunas; nas configurações, "Parte inferior" desativada com a barra de tarefas embaixo; fixo no topo e à esquerda com
+  as janelas da tela principal minimizadas; recolhe quando uma janela cobre o lugar; abre pela borda com a janela por cima e fecha ao afastar o mouse.
+- **Não visto na tela:** ver a lista em `PENDENCIAS.md`.
 
 ## Verificação da posição livre dos cartões (18/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %)
 

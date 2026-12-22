@@ -38,19 +38,20 @@ public sealed unsafe class GdiFrameSource : IFrameSource
 
     public IReadOnlyList<MonitorInfoData> Monitors()
     {
-        var list = new List<(RectD Bounds, double Scale, bool Primary)>();
+        var list = new List<(RectD Bounds, double Scale, bool Primary, RectD Work)>();
         Interop.EnumDisplayMonitors(0, 0, (nint monitor, nint hdc, ref Rect rect, nint data) =>
         {
             var info = new MonitorInfo { Size = sizeof(MonitorInfo) };
             if (!Interop.GetMonitorInfoW(monitor, ref info)) return true;
             double scale = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, out uint dpi, out _) == 0 && dpi > 0 ? dpi / 96.0 : 1.0;
             var m = info.Monitor;
-            list.Add((new RectD(m.Left, m.Top, m.Width, m.Height), scale, (info.Flags & MONITORINFOF_PRIMARY) != 0));
+            var w = info.Work;
+            list.Add((new RectD(m.Left, m.Top, m.Width, m.Height), scale, (info.Flags & MONITORINFOF_PRIMARY) != 0, new RectD(w.Left, w.Top, w.Width, w.Height)));
             return true;
         }, 0);
 
         return list.OrderByDescending(m => m.Primary).ThenBy(m => m.Bounds.X).ThenBy(m => m.Bounds.Y)
-            .Select((m, i) => new MonitorInfoData(i, m.Bounds, m.Scale, m.Primary)).ToList();
+            .Select((m, i) => new MonitorInfoData(i, m.Bounds, m.Scale, m.Primary) { Work = m.Work }).ToList();
     }
 
     /// <summary>

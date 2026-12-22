@@ -1,3 +1,6 @@
+using System.Runtime.InteropServices;
+using Apparatus.Core.Capture;
+using Apparatus.Core.Notch;
 using Windows.Win32;
 using Windows.Win32.Foundation;
 using Windows.Win32.Graphics.Gdi;
@@ -54,18 +57,71 @@ public static class NotchNative
     }
 
     /// <summary>
-    /// Shows only the top part of a window, as high as <paramref name="revealedPx"/>, with the bottom corners rounded. The top corners are
-    /// left square on purpose: they sit on the screen's edge. Windows has no soft-edged window shape, so the curve is not anti-aliased;
-    /// the cost of this is a slightly stepped edge. Growing the reveal frame by frame is what makes the panel come down.
+    /// Gives the window rounded corners on the side away from the screen's edge. The corners on the edge are left square on purpose: the
+    /// rectangle goes past the window there, so they are never seen. Windows has no soft-edged window shape, so the curve is not
+    /// anti-aliased; the cost of this is a slightly stepped edge.
     /// </summary>
-    public static void SetRevealRegion(nint hwnd, int widthPx, int revealedPx, int radiusPx)
+    public static void SetRevealRegion(nint hwnd, int widthPx, int heightPx, int radiusPx, NotchEdge edge)
     {
-        if (widthPx <= 0) return;
-        int diameter = Math.Max(2, radiusPx * 2);
-        // The rectangle starts above the window, so its top corners are outside what is visible.
-        var region = PInvoke.CreateRoundRectRgn(0, -radiusPx - 1, widthPx + 1, Math.Max(revealedPx, 1) + 1, diameter, diameter);
+        if (widthPx <= 0 || heightPx <= 0) return;
+        int diameter = Math.Max(2, radiusPx * 2), past = radiusPx + 1;
+        int left = edge == NotchEdge.Left ? -past : 0, top = edge == NotchEdge.Top ? -past : 0;
+        int right = widthPx + 1 + (edge == NotchEdge.Right ? past : 0), bottom = heightPx + 1 + (edge == NotchEdge.Bottom ? past : 0);
         // After a successful call Windows owns the region and frees it.
+        var region = PInvoke.CreateRoundRectRgn(left, top, right, bottom, diameter, diameter);
         PInvoke.SetWindowRgn(new HWND(hwnd), region, true);
+    }
+
+    // ------------------------------------------------------------------------ what covers the desktop
+
+    private const nint WsExTransparent = 0x20, WsExTopmost = 0x8, WsCaption = 0x00C00000, WsMaximize = 0x01000000;
+    private const uint GwOwner = 4;
+    private const int DwmwaExtendedFrameBounds = 9, DwmwaCloaked = 14;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Bounds
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    private delegate bool EnumWindow(nint hwnd, nint data);
+
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindow callback, nint data);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint hwnd);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint hwnd);
+    [DllImport("user32.dll")] private static extern nint GetWindow(nint hwnd, uint command);
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern nint GetStyle(nint hwnd, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassNameW(nint hwnd, char[] name, int length);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out Bounds rect);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out int value, int size);
+    [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint hwnd, int attribute, out Bounds value, int size);
+
+    /// <summary>
+    /// The windows of programs on screen, front to back, in device pixels: visible, not minimized and not hidden away by the system. The
+    /// desktop itself and the taskbar do not count, nor do see-through overlays that let clicks pass, nor <paramref name="except"/>.
+    /// </summary>
+    public static IReadOnlyList<DesktopWindow> WindowsOverDesktop(nint except)
+    {
+        var found = new List<DesktopWindow>();
+        var name = new char[64];
+        EnumWindows((hwnd, _) =>
+        {
+            if (hwnd == except || !IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+            nint extended = GetStyle(hwnd, -20);
+            if ((extended & WsExTransparent) != 0) return true;
+            if (DwmGetWindowAttribute(hwnd, DwmwaCloaked, out int cloaked, sizeof(int)) == 0 && cloaked != 0) return true;
+            string kind = new(name, 0, GetClassNameW(hwnd, name, name.Length));
+            if (kind is "Progman" or "WorkerW" or "Shell_TrayWnd" or "Shell_SecondaryTrayWnd") return true;
+            // The frame as it is seen: the window's own rectangle includes an invisible border that reaches into the next screen.
+            if (DwmGetWindowAttribute(hwnd, DwmwaExtendedFrameBounds, out Bounds b, Marshal.SizeOf<Bounds>()) != 0 && !GetWindowRect(hwnd, out b)) return true;
+            if (b.Right <= b.Left || b.Bottom <= b.Top) return true;
+            nint style = GetStyle(hwnd, -16);
+            found.Add(new DesktopWindow(new RectD(b.Left, b.Top, b.Right - b.Left, b.Bottom - b.Top),
+                Caption: (style & WsCaption) == WsCaption, Maximized: (style & WsMaximize) != 0,
+                Floating: (extended & (WsExTopmost | WsExToolWindow)) != 0 || GetWindow(hwnd, GwOwner) != 0));
+            return true;
+        }, 0);
+        return found;
     }
 
     /// <summary>Shows the whole window again.</summary>

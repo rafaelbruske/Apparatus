@@ -54,7 +54,11 @@ public sealed record WindowTarget(nint Handle) : CaptureTarget;
 public sealed record CapturedFrame(RectD Area, int Width, int Height, byte[] Bgra);
 
 /// <summary>A monitor as the overlay needs it: where it is on the desktop (physical pixels) and its scale.</summary>
-public sealed record MonitorInfoData(int Index, RectD Bounds, double Scale, bool IsPrimary);
+public sealed record MonitorInfoData(int Index, RectD Bounds, double Scale, bool IsPrimary)
+{
+    /// <summary>The screen without the taskbar; null where it is not asked for.</summary>
+    public RectD? Work { get; init; }
+}
 
 public interface IFrameSource
 {

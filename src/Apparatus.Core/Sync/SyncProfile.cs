@@ -98,7 +98,11 @@ public static class SyncProfiles
             (nameof(AppSettings.NotchOpenDelayMs), "Tempo para abrir"),
             (nameof(AppSettings.NotchZoneWidth), "Largura da faixa"),
             (nameof(AppSettings.NotchScreens), "Telas"),
+            (nameof(AppSettings.NotchPosition), "Posição"),
+            (nameof(AppSettings.NotchShowHandle), "Puxador antes de abrir"),
+            (nameof(AppSettings.NotchPinOnDesktop), "Fixo na área de trabalho"),
             (nameof(AppSettings.NotchPages), "Cartões"),
+            (nameof(AppSettings.NotchSidePages), "Cartões nas laterais"),
             (nameof(AppSettings.NotchWeatherPlace), "Cidade do tempo"),
         }),
         new("assistant", "Assistente de IA", new[]
