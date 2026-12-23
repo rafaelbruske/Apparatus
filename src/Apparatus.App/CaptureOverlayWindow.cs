@@ -219,6 +219,7 @@ public sealed partial class CaptureOverlayWindow : Window
         CommitText();
         _selection = default;
         _pick = default;
+        _barPlace = null;
         UpdateChrome();
     }
 
@@ -366,7 +367,8 @@ public sealed partial class CaptureOverlayWindow : Window
         _mainBar = bar;
         _textBar = BuildTextBar();
         _blurBar = BuildBlurBar();
-        _toolbar.Child = _mainBar;
+        _barHost.Child = _mainBar;
+        _toolbar.Child = BuildBarWithGrip();
     }
 
     /// <summary>The bar shown while the text tool is active: back, then the font controls.</summary>
@@ -702,10 +704,7 @@ public sealed partial class CaptureOverlayWindow : Window
         _toolbar.Visibility = showBar ? Visibility.Visible : Visibility.Collapsed;
         if (showBar)
         {
-            _toolbar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            var (bx, by) = SelectionGeometry.ToolbarPosition(_selection, _toolbar.DesiredSize.Width, _toolbar.DesiredSize.Height, _bounds, BarGap);
-            Canvas.SetLeft(_toolbar, bx);
-            Canvas.SetTop(_toolbar, by);
+            PlaceToolbar();
         }
         else
         {
@@ -817,6 +816,7 @@ public sealed partial class CaptureOverlayWindow : Window
         _dragHandle = SelectionHandle.None;
         _anchor = p;
         _selection = default;
+        _barPlace = null;
         UpdateChrome();
     }
 
@@ -999,7 +999,7 @@ public sealed partial class CaptureOverlayWindow : Window
     {
         HideTip();
         HideColorCard();
-        _toolbar.Child = bar;
+        _barHost.Child = bar;
         UpdateChrome();
     }
 

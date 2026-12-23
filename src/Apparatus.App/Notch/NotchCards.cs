@@ -97,6 +97,10 @@ public abstract class NotchCardView
         Child = content,
     };
 
+    /// <summary>A thin bar for a reading, with no animation when the value falls (see LevelBarStyle in App.xaml).</summary>
+    protected static ProgressBar LevelBar(double maximum) =>
+        new() { Minimum = 0, Maximum = maximum, Style = (Style)Application.Current.Resources["LevelBarStyle"] };
+
     protected static TextBlock Text(string text, double size = 13, bool bold = false, double opacity = 1) => new()
     {
         Text = text,
@@ -314,7 +318,7 @@ public sealed class CounterCardView : NotchCardView
 public sealed class DiskCardView : NotchCardView
 {
     private readonly TextBlock _title, _free;
-    private readonly ProgressBar _bar = new() { Minimum = 0, Maximum = 100, Height = 4 };
+    private readonly ProgressBar _bar = LevelBar(100);
     private long _lastRead;
 
     public DiskCardView(NotchService owner, NotchCard card) : base(owner, card)
@@ -429,7 +433,7 @@ public sealed class MediaCardView : NotchCardView
     private readonly bool _tall;
     private readonly NotchMediaLook _look;
     private BitmapImage? _backdropShown;
-    private readonly ProgressBar _progress = new() { Minimum = 0, Maximum = 1, Height = 4 };
+    private readonly ProgressBar _progress = LevelBar(1);
     private readonly Button _play;
     private readonly FontIcon _playIcon;
     private MediaSnapshot? _last;

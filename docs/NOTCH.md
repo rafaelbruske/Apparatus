@@ -244,6 +244,14 @@ sem administrador, para conferir a leitura.
 - **Não visto na tela** (feito depois): o desfoque padrão de 20 % sem o outro modo, a lista só de níveis na engrenagem, o álbum depois do artista nos cartões de
   uma linha e o texto sobre capas claras com pouco desfoque.
 
+## Barras que saltavam ao diminuir (23/12/2026, corrigido)
+
+Relatado pelo dono na barra da CPU: quando o uso caía, o trecho colorido às vezes pulava para a frente e voltava. A causa é o visual padrão da `ProgressBar`
+do WinUI: a barra já recebe o comprimento novo, menor, e a animação de reposicionamento a começa deslocada para a direita pela diferença, deslizando de volta.
+As barras do notch (CPU, memória, placa de vídeo, disco e posição da música) passam a usar o estilo `LevelBarStyle` (`App.xaml`), com a mesma aparência e sem
+animação. **Verificado:** compilação; num perfil isolado, as barras na tela com o comprimento certo; o dono confirmou a queda sem salto no 0.9.37-teste.2 instalado.
+**Não verificado:** o tema claro.
+
 ## Tela cheia com duas telas (18/12/2026, corrigido)
 
 **Relato do dono:** com um programa em tela inteira num monitor, o notch não abria no outro, mesmo com o foco lá. **Causa:** `SHQueryUserNotificationState`

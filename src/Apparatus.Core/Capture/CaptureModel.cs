@@ -154,6 +154,11 @@ public static class SelectionGeometry
         if (above >= bounds.Y + gap) return (x, above);
         return (x, Math.Max(bounds.Y + gap, sel.Bottom - barHeight - gap));
     }
+
+    /// <summary>A panel the user dragged: kept whole on the screen, a gap away from its edges.</summary>
+    public static (double X, double Y) KeepInside(double x, double y, double width, double height, RectD bounds, double gap = 8) =>
+        (Math.Clamp(x, bounds.X + gap, Math.Max(bounds.X + gap, bounds.Right - width - gap)),
+         Math.Clamp(y, bounds.Y + gap, Math.Max(bounds.Y + gap, bounds.Bottom - height - gap)));
 }
 
 /// <summary>Drawing helpers for the annotation tools.</summary>
