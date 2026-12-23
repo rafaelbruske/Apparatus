@@ -12,6 +12,31 @@
                  that code is skipped; the selected item keeps its highlighted background. Fixed upstream on 2026-10-29: this line
                  can go once the Windows App SDK in use has that fix. -->
             <x:Boolean x:Key="ListViewItemSelectionIndicatorVisualEnabled">False</x:Boolean>
+            <!-- A bar for a reading that goes up and down (processor, memory, disk, the position of a song). It is the WinUI look
+                 without its animation: when the value falls, the default template draws the shorter bar shifted to the right by the
+                 difference and slides it back, which looks like a jump forward. The control sizes the part named
+                 DeterminateProgressBarIndicator inside LayoutRoot, so those two names matter. -->
+            <Style x:Key="LevelBarStyle" TargetType="ProgressBar">
+                <Setter Property="Foreground" Value="{ThemeResource ProgressBarForeground}" />
+                <Setter Property="Background" Value="{ThemeResource ProgressBarBackground}" />
+                <Setter Property="MinHeight" Value="{ThemeResource ProgressBarMinHeight}" />
+                <Setter Property="IsTabStop" Value="False" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid x:Name="LayoutRoot" Height="{TemplateBinding MinHeight}">
+                                <Rectangle
+                                    Fill="{TemplateBinding Background}" Height="{ThemeResource ProgressBarTrackHeight}"
+                                    VerticalAlignment="Center" RadiusX="0.5" RadiusY="0.5" />
+                                <Rectangle
+                                    x:Name="DeterminateProgressBarIndicator" Fill="{TemplateBinding Foreground}"
+                                    HorizontalAlignment="Left" RadiusX="1.5" RadiusY="1.5" />
+                            </Grid>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
             <!-- What lies under a search box with no background of its own (launcher, Start menu). WinUI draws the text cursor as
                  the inverse of those pixels, taking their opacity into account: over a transparent area it comes out white, which
                  cannot be seen in the light theme. So the light theme needs a nearly opaque surface there (90%: a dark cursor, still

@@ -131,6 +131,17 @@ public class CaptureTests
         Assert.Equal(8, x);
     }
 
+    [Theory]
+    [InlineData(300, 200, 300, 200)]     // already inside: left where it was dropped
+    [InlineData(-50, -50, 8, 8)]         // past the top left corner
+    [InlineData(5000, 5000, 692, 552)]   // past the bottom right corner
+    public void A_dragged_toolbar_stays_whole_on_the_screen(double x, double y, double keptX, double keptY)
+    {
+        var (atX, atY) = SelectionGeometry.KeepInside(x, y, 300, 40, Screen);
+        Assert.Equal(keptX, atX);
+        Assert.Equal(keptY, atY);
+    }
+
     [Fact]
     public void Arrow_barbs_sit_behind_the_tip_on_both_sides()
     {

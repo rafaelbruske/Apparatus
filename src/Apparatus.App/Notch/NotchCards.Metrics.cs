@@ -37,7 +37,7 @@ public sealed class MetricsCardView : NotchCardView
         var header = new Grid();
         header.Children.Add(Text(name, 11, opacity: 0.7));
         header.Children.Add(value);
-        var bar = new ProgressBar { Minimum = 0, Maximum = 100, Height = 4 };
+        var bar = LevelBar(100);
         var line = new StackPanel { Spacing = 2 };
         line.Children.Add(header);
         line.Children.Add(bar);

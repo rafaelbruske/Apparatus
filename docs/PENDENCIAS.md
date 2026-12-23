@@ -603,9 +603,10 @@ Pendências do módulo (atualizado em 25/11/2026):
   isolado): os 192 apps vêm no tamanho pedido e com a transparência certa em 16, 24, 28, 32, 42 e 48 px; no launcher, a mesma busca antes e depois
   mostrou bordas limpas; o dono confirmou a correção no 0.9.34-teste.9 instalado. **Não verificado:** o menu Iniciar e a tela de Ações na tela, escala acima de 100 %, telas com escalas diferentes (a lista
   fixa do menu Iniciar pode ficar com o tamanho da tela em que foi carregada) e tema claro.
+- **Barras do notch saltavam ao diminuir (23/12/2026):** corrigido com o estilo `LevelBarStyle`; veja `NOTCH.md`. O dono confirmou no 0.9.37-teste.2. **Não verificado:** o tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1561 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1564 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.

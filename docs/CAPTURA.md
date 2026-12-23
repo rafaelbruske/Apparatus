@@ -18,6 +18,9 @@ planejado (veja o fim deste arquivo).
    **cruz própria**, branca com contorno preto, que se destaca em qualquer fundo; mover, redimensionar e digitar usam os ponteiros do Windows.
 3. Uma única barra ao lado da área reúne tudo: lápis, linha, seta, retângulo, **desfoque**, marca-texto, texto, cor, **conta-gotas** | imprimir, copiar,
    **copiar o texto**, salvar, desfazer, fechar. Cada botão tem uma dica com o nome e o atalho (aparece 250 ms depois de o mouse parar sobre ele).
+   À esquerda, o botão de **mover** (quatro setas): arraste por ele para tirar a barra do caminho, o que importa com a tela inteira selecionada,
+   quando ela fica por cima da imagem. Ela fica onde foi deixada, também ao trocar para a barra de texto ou de desfoque, sempre inteira dentro do
+   monitor (não passa para o outro, que tem a própria janela de captura). Uma área nova volta a posicioná-la sozinha, e a captura seguinte também.
 4. Teclas: `Ctrl+C` copia, `Ctrl+T` copia o texto da imagem, `Ctrl+S` salva, `Ctrl+P` imprime, `Ctrl+Z` desfaz, `Delete` apaga o desenho selecionado,
    `Esc` fecha (antes disso, cancela o conta-gotas, o texto sendo digitado ou o popup da cor, se houver).
 
@@ -256,6 +259,11 @@ Fora de propósito por ora: áudio e envio para a nuvem.
   gestos terminaram por `Released`, sem avisos. Outra janela trazida à frente com o botão apertado **não** tirou a captura do ponteiro. **Não verificado:**
   os fins por captura perdida, cancelada, botão solto sem aviso e aperto sobre aperto (não consegui provocá-los), o segundo monitor, caneta ou toque e o
   app instalado.
+
+**Barra móvel (23/12/2026, perfil isolado, mouse automatizado, monitor principal a 100 %).** Com o monitor inteiro selecionado, a barra foi
+arrastada pelo botão e andou o mesmo que o mouse; continuou no lugar ao passar para a barra de texto; puxada além do canto, parou dentro da tela.
+O dono confirmou o funcionamento no 0.9.37-teste.3 instalado.
+**Não verificado:** o segundo monitor, caneta ou toque, a barra de desfoque e a do texto da imagem e escala acima de 100 %.
 
 ### Como testar sem atrapalhar
 
