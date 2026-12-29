@@ -206,6 +206,17 @@ public sealed class TweakService
         return ids.Count(id => Restore(id).Success);
     }
 
+    /// <summary>
+    /// Puts back what the program changed by itself for a feature (<see cref="TweakCatalog.Internal"/>), for when the program is being
+    /// uninstalled and can no longer do it later. What the user chose on the tweaks page stays. Returns how many were put back.
+    /// </summary>
+    public int RestoreInternal()
+    {
+        List<string> ids;
+        lock (_gate) ids = _backup.Originals.Keys.Where(id => TweakCatalog.Internal.Any(t => t.Id == id)).ToList();
+        return ids.Count(id => Restore(id).Success);
+    }
+
     private void Put(string keyPath, string name, int? value)
     {
         if (value is { } v) _registry.WriteDword(keyPath, name, v);

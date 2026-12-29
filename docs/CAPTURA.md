@@ -128,6 +128,11 @@ Por isso, **ativar a captura do Apparatus desliga a opção do Windows** “Usar
   exatamente ao desativar (inclusive “o valor não existia”). O ajuste é interno (`TweakCatalog.Internal`): não aparece na página de ajustes
   do Windows, e “Desfazer tudo” de lá não mexe nele.
 - Ao iniciar, com a captura ativa, o Apparatus confere se o Windows não ligou a opção de novo e a desliga outra vez.
+- **Desinstalar devolve a opção (23/12/2026):** o gancho de desinstalação restaura o que o app mudou por conta própria
+  (`TweakService.RestoreInternal`, a partir de `windows-tweaks-backup.json`), mesmo com a captura ligada; os ajustes escolhidos na página do Windows
+  ficam. A versão portátil não tem desinstalação: desligue a captura antes de apagar a pasta. Quem já ficou com a opção desligada por uma versão
+  anterior e não tem mais o registro (dados apagados, por exemplo) liga-a de novo nas Configurações do Windows. **Verificado:** testes unitários.
+  **Não verificado:** uma desinstalação real.
 - `Win+Shift+S` continua sendo da Ferramenta de Captura: é um atalho reservado do sistema, que não dá para tomar.
 - Se o registro do atalho falha com erro 1409 (outro programa tem a tecla), a mensagem cita o programa de captura em execução
   (Lightshot, ShareX, Greenshot…), e o ajuste do Windows é devolvido ao valor anterior: nada fica pela metade.

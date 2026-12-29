@@ -188,9 +188,10 @@ Pendências do módulo (atualizado em 25/11/2026):
   `APPARATUS_TEST_GROQ_KEY`) para medir se a IA realmente passa a sugerir a captura e se o prompt maior não piorou as outras. Nada disso foi medido com IA de verdade.
 
 *Segurança e ciclo de vida*
-- **Desinstalar com a captura ligada deixa a opção do Windows desligada**: a Ferramenta de Captura deixa de abrir no Print Screen e nada a devolve.
-  Falta um gancho de desinstalação do Velopack (e, de preferência, devolver a opção também ao sair do app com a captura desligada em outro PC). Hoje o valor
-  só volta ao desligar a captura nas configurações.
+- **Desinstalar com a captura ligada deixava a opção do Windows desligada** (confirmado numa desinstalação em 22/12/2026; corrigido em 23/12/2026, 0.9.38):
+  o gancho de desinstalação devolve a opção (`docs/CAPTURA.md`). **Falta verificar** numa desinstalação real. Continua de fora: a versão portátil (não há
+  desinstalação) e a captura desligada por um `settings.json` trocado ou apagado, sem passar pela chave das configurações: a opção só volta ao ligar e
+  desligar a captura.
 - Se o Windows religar a opção sozinho (atualização, política), o Apparatus a desliga de novo só ao iniciar.
 
 *Uso e verificação*
@@ -281,8 +282,9 @@ Pendências do módulo (atualizado em 25/11/2026):
   saíram; entraram "Atualizações automáticas" com a frequência, a barra de progresso, o "Atalho na área de trabalho" (o instalador deixou de criá-lo) e a
   janela "Primeira configuração" (só quando não há `settings.json` e o app está instalado, ou com `--setup`). **Verificado:** os testes
   (`UpdateSettingsTests`, `UpdateScheduleTests`, `DesktopShortcutTests`), a compilação, a janela de primeira configuração e a página do Notch aberta por ela
-  (perfil isolado), e (pelo dono) o 0.9.37-teste.1 instalado do zero. **Não verificado:** o que o Velopack faz com o atalho da área de trabalho numa atualização e
-  a barra num download de verdade (só aparece quando houver release mais nova que a instalada). Na versão portátil não há atalho do menu Iniciar para copiar, então marcar o atalho mostra um erro.
+  (perfil isolado), e (pelo dono) o 0.9.37-teste.1 instalado do zero. Na atualização real do 0.9.37-teste.3 para a 0.9.37 (23/12/2026, pelo dono), a barra
+  acompanhou o download e o atalho da área de trabalho, excluído antes à mão, não foi recriado. **Não verificado:** se um atalho que existe continua lá depois
+  de uma atualização. Na versão portátil não há atalho do menu Iniciar para copiar, então marcar o atalho mostra um erro.
 - Tamanho: 177 MB instalado, 80 MB o instalador. `Microsoft.Windows.SDK.NET.dll` (24 MB) é o maior arquivo e não é reduzível sem
   cortes arriscados do WinUI.
 
@@ -606,7 +608,7 @@ Pendências do módulo (atualizado em 25/11/2026):
 - **Barras do notch saltavam ao diminuir (23/12/2026):** corrigido com o estilo `LevelBarStyle`; veja `NOTCH.md`. O dono confirmou no 0.9.37-teste.2. **Não verificado:** o tema claro.
 
 ## 7. Como retomar
-- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1564 testes).
+- Compilar e testar: `dotnet build Apparatus.sln`; `dotnet test tests/Apparatus.Core.Tests` (1566 testes).
 - Verificação segura: `dotnet run --project tests/Apparatus.E2E.Start`.
 - Verificação com entrada real (mouse/teclado): `--inject-failsafe`, `--inject-win`, `--sync`, `--record` do mesmo projeto. **Nunca
   mande Esc para a área de trabalho**: ele interrompe a sessão do Claude Code. Rodar em segundo plano, com o PC parado.
