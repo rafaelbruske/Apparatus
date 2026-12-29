@@ -311,6 +311,35 @@ public class CaptureTests
         }
     }
 
+    [Theory]
+    [InlineData(1)]      // Windows had the option on
+    [InlineData(null)]   // the value did not exist, so it is deleted again
+    public void Uninstalling_gives_print_screen_back_and_keeps_the_choices_of_the_user(int? original)
+    {
+        var tweak = TweakCatalog.Get(TweakCatalog.PrintScreenSnippingId);
+        var chosen = TweakCatalog.Get("clock-seconds");
+        var registry = new FakeRegistry();
+        if (original is { } value) registry.WriteDword(tweak.KeyPath, tweak.ValueName, value);
+        string backup = Path.Combine(Path.GetTempPath(), "apparatus-tweaks-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var running = new TweakService(registry, backup);
+            Assert.True(running.Apply(tweak.Id, 0).Success);
+            Assert.True(running.Apply(chosen.Id, 1).Success);
+
+            // The uninstall hook is another process: all it knows comes from the backup file.
+            var uninstalling = new TweakService(registry, backup);
+            Assert.Equal(1, uninstalling.RestoreInternal());
+            Assert.Equal(original, registry.ReadDword(tweak.KeyPath, tweak.ValueName));
+            Assert.Equal(1, registry.ReadDword(chosen.KeyPath, chosen.ValueName));
+            Assert.Equal(0, uninstalling.RestoreInternal());   // nothing left to give back
+        }
+        finally
+        {
+            File.Delete(backup);
+        }
+    }
+
     private sealed class FakeRegistry : ITweakRegistry
     {
         private readonly Dictionary<(string, string), int> _values = new();

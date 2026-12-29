@@ -1,4 +1,5 @@
 using Apparatus.Core;
+using Apparatus.Core.Start;
 using Apparatus.Native;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
@@ -17,6 +18,10 @@ public static class Program
             {
                 // The start-up entry must not outlive the program. Settings and data in %LOCALAPPDATA%\Apparatus are left alone.
                 try { AutoStart.Set(false); } catch (Exception) { /* nothing more to do while uninstalling */ }
+                // Print Screen goes back to Windows if the screen capture had taken it. Before the service below: that one waits for the
+                // user's permission, and Velopack gives the whole hook only a short time.
+                try { new TweakService(new RegistryTweakStore(), AppPaths.TweakBackupFile).RestoreInternal(); }
+                catch (Exception) { /* same: the uninstall goes on */ }
                 // The temperature service, if it was ever switched on, goes too (Windows asks for permission to remove it).
                 NotchTemperatures.RemoveForUninstall();
             })

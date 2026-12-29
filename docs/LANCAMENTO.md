@@ -107,8 +107,8 @@ Quem tinha um repositório do GitHub configurado numa versão anterior fica com 
 
 - **Atalho na área de trabalho:** o `release.ps1` empacota com `--shortcuts StartMenuRoot`. O atalho da área de trabalho é pedido no app (primeira
   configuração ou Configurações → Geral) e é uma cópia do atalho do menu Iniciar. Pelo código do Velopack (ramo `develop`, lido em 22/12/2026), a
-  atualização não apaga o atalho de quem já tinha, mantém os atalhos que apontam para a instalação e a desinstalação os remove. **Não verificado** numa
-  atualização real.
+  atualização não apaga o atalho de quem já tinha, mantém os atalhos que apontam para a instalação e a desinstalação os remove. **Verificado** numa
+  atualização real (23/12/2026, pelo dono): um atalho excluído à mão não é recriado. **Não verificado:** um atalho existente continuar depois da atualização.
 - **Fork:** quem publica as próprias releases troca a constante pelo endereço do fork, antes de gerar o instalador.
 - **Testar uma versão local:** instalar pelo `Setup.exe` gerado; não há mais como apontar o app para uma pasta.
 - **Por que o `GithubSource` e não o endereço de download da release:** com um endereço web comum o Velopack acrescenta ao pedido informações da máquina
