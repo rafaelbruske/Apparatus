@@ -91,7 +91,7 @@ jobs:
       # Third-party code that runs with write access and publishes what users install: pinned to a commit, because a tag (v3) can be
       # moved to other code. To update, put the commit of the new tag here and its version in the comment (docs/LANCAMENTO.md).
       - name: Publicar a release
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           # There is no tag yet: the action creates it here, on the commit that was built and checked.
           tag_name: ${{ env.RELEASE_TAG }}
